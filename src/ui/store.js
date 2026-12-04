@@ -9,7 +9,7 @@ import { Game } from '../sim/game.js';
 import { firstNight } from '../levels/first-night.js';
 import { fmtT } from '../sim/format.js';
 import { runCli } from '../cli/cli.js';
-import { DRAFT_PRIORITY, draftText, insertDraft } from './plan.js';
+import { DRAFT_PRIORITY, draftText, insertDraft, queueHasContent } from './plan.js';
 import { guideState, guideGuards, guidePause } from './guide-steps.js';
 import * as persist from './persist.js';
 
@@ -48,7 +48,7 @@ export const S = {
   modal: null,
   modalResume: 0,
   tab: 'queue', // queue | events | verify | cli
-  bottomCollapsed: false,
+  bottomCollapsed: null, // null = 跟着内容走（见 isBottomCollapsed）；true / false = 玩家自己开合过
   eventFilter: 'all',
   cli: { out: [], history: [], cursor: -1 },
   toasts: [],
@@ -303,6 +303,15 @@ export function set(patch) {
   notify();
 }
 
+/**
+ * 底部面板现在是不是收起的。玩家没有自己开合过时跟着内容走：
+ * 草案和已提交的队列都空着，面板里只有说明文字，就先收起来，把地方让给场景。
+ */
+export function isBottomCollapsed() {
+  if (S.bottomCollapsed !== null) return S.bottomCollapsed;
+  return S.tab === 'queue' && !queueHasContent(S.snap, S.draft);
+}
+
 export function openModal(modal) {
   if (!S.modal) S.modalResume = S.speed;
   S.speed = 0;
@@ -335,12 +344,18 @@ export function dispatch(cmd) {
   return result;
 }
 
-/** 加入或更新一条草案。 */
-export function draftPut(cmd) {
+function putDraft(cmd) {
   S.draft = insertDraft(S.draft, clone(cmd), ++S.draftSeq).list;
   S.lastCommit = null;
   if (S.tab !== 'queue') S.tab = 'queue';
   sync(true);
+}
+
+/** 加入或更新一条草案。 */
+export function draftPut(cmd) {
+  // 草案从无到有：下一步要用的“预演”和“提交”都在底部面板里，哪怕玩家之前把它收起过，也重新让它跟着内容展开
+  if (S.draft.length === 0) S.bottomCollapsed = null;
+  putDraft(cmd);
 }
 
 export function draftRemove(id) {
@@ -375,7 +390,7 @@ export function draftFind(type) {
 /** 修改一条草案：移除原条目，再按新命令放入（时间或对象变了也只保留一条）。 */
 export function draftReplace(id, cmd) {
   S.draft = S.draft.filter((d) => d.id !== id);
-  draftPut(cmd);
+  putDraft(cmd);
 }
 
 /**
@@ -604,6 +619,7 @@ function installGame(game, opts = {}) {
   S.reviewShown = false;
   S.logSeen = game.state.log.length;
   S.checkpoints = opts.checkpoints ?? {};
+  S.bottomCollapsed = null; // 换了一局：底部面板重新跟着内容走
   S.guide = { ...S.guide, skipped: {}, fired: {}, last: null, flash: null }; // 换了一局：跳过的步骤和拦过的时刻重新算
   if (S.sel && S.sel.kind === 'job') S.sel = null;
   S.toasts = []; // 上一个世界留下的提示不再作数
@@ -760,6 +776,7 @@ export async function boot(hotData) {
       const ui = hotData.ui ?? {};
       if (VIEW_IDS.includes(ui.view)) S.view = ui.view;
       if (TAB_IDS.includes(ui.tab)) S.tab = ui.tab;
+      if (typeof ui.bottom === 'boolean') S.bottomCollapsed = ui.bottom;
       S.sel = validSel(S.snap, ui.sel);
       S.briefed = Boolean(ui.briefed);
       restoreGuide(ui.guide && typeof ui.guide === 'object' ? ui.guide : loadGuidePref(), ui.guide ?? {});
@@ -784,7 +801,7 @@ export function hotState() {
     draft: S.draft.map((d) => d.cmd),
     runId: S.runId,
     ui: {
-      view: S.view, tab: S.tab, sel: S.sel, briefed: S.briefed,
+      view: S.view, tab: S.tab, bottom: S.bottomCollapsed, sel: S.sel, briefed: S.briefed,
       guide: { on: S.guide.on, seen: S.guide.seen, skipped: S.guide.skipped },
     },
   };

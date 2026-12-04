@@ -6,7 +6,7 @@
 import { html, cx, Component } from './h.js';
 import {
   S, guideNow, guideAck, guideSkip, guideStop, guideFlash, select, setTab, set, setSpeed,
-  draftPut, tryCommand, runPreview, commitDraft, toast, newGame, loadCheckpoint,
+  draftPut, tryCommand, runPreview, commitDraft, toast, newGame, loadCheckpoint, isBottomCollapsed,
 } from './store.js';
 import { Icon, Button } from './kit.js';
 import { SUGGEST, ruleText, sameRate } from './guide-steps.js';
@@ -41,7 +41,7 @@ function reveal(target) {
   if (target.startsWith('act-') && S.sel) select(null); // 规划按钮在“当班概览”里，选中了别的东西时看不到
   if (target === 'preview' || target === 'commit') {
     if (S.tab !== 'queue') setTab('queue');
-    if (S.bottomCollapsed) set({ bottomCollapsed: false });
+    if (isBottomCollapsed()) set({ bottomCollapsed: false });
   }
   guideFlash(target);
   // 等这一轮重绘完成，目标才在页面上
@@ -257,7 +257,7 @@ export function guideTip(type, local = {}) {
           return { text: '这一次每个条件都能达成。点右下角的“提交草案”，然后让时钟一路跑到结算。', focus: commit };
         }
         return {
-          text: '看“预计结果”里哪一项打了叉；往下的“路径变化与关键时刻”和图表会告诉你是什么时候、因为什么。' +
+          text: '看“预计结果”里哪一项打了叉；下面已经展开的“路径变化与关键时刻”会告诉你是什么时候、因为什么，想看曲线再点开“流量与时间线”。' +
             '关掉报告，引导条上有修正的办法；改完再预演一次。',
         };
       }
@@ -267,7 +267,7 @@ export function guideTip(type, local = {}) {
       if (!snap.settled) return null;
       if (snap.settled.passed) {
         return {
-          text: '通关了！往下翻是这套方案的实际表现和拿到的成就。这只是其中一种解法：点“整关重试”，试试把服务器放进机柜 B，或者新增一条上联。',
+          text: '通关了！下面是逐项结果和拿到的成就，方案表现和图表可以点开细看。这只是其中一种解法：点“整关重试”，试试把服务器放进机柜 B，或者新增一条上联。',
         };
       }
       return {

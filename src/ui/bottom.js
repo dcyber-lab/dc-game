@@ -3,7 +3,7 @@
 import { html, cx, Component } from './h.js';
 import {
   S, level, set, setTab, select, openModal, dispatch, draftRemove, draftMove, draftClear, commitDraft,
-  runPreview, previewStale, cliRun,
+  runPreview, previewStale, cliRun, isBottomCollapsed,
 } from './store.js';
 import { Icon, Mark, Button } from './kit.js';
 import { draftText } from './plan.js';
@@ -46,8 +46,7 @@ function DraftList({ snap }) {
     </div>
     ${S.draft.length === 0
       ? html`<div class="q-empty">
-          <p>还没有草案。在右侧详情或场景里规划变更，它们会先出现在这里。</p>
-          <p class="dim">草案可以随时修改或撤销；提交后才会预留资源并按队列执行。</p>
+          <p>还没有草案。在右侧“规划变更”里添加的变更会先出现在这里，提交之前随时能改。</p>
         </div>`
       : html`<ol class="q-list">
           ${S.draft.map((item, i) => {
@@ -115,8 +114,7 @@ function QueueList({ snap }) {
   return html`<div class="q-col q-queue">
     <div class="q-head"><h3>已提交 <small>按游戏时间执行</small></h3></div>
     ${active.length === 0 && finished.length === 0 && snap.timed.length === 0
-      ? html`<div class="q-empty"><p>队列是空的。提交草案后，作业会按顺序在这里执行。</p>
-          <p class="dim">现场只有一支施工队：安装服务器和安装上联要排队，先提交的先做。</p></div>`
+      ? html`<div class="q-empty"><p>队列是空的。提交草案后，作业会按顺序在这里执行。</p></div>`
       : html`<ol class="q-list">
           ${snap.timed.map((t) => html`<li key=${t.id} class="q-item is-timed">
             <span class="q-num mono">${fmtT(t.atMs)}</span>
@@ -302,7 +300,7 @@ const TABS = [
 const TICK_ICON = { good: 'check', bad: 'x', warn: 'warn' };
 
 /** 标签栏里的一行：最近发生的一件事。点它打开事件记录并选中相关对象。 */
-function Ticker({ snap }) {
+function Ticker({ snap, collapsed }) {
   let last = null;
   for (let i = snap.log.length - 1; i >= 0; i -= 1) {
     if (snap.log[i].kind !== 'cmd') {
@@ -310,9 +308,9 @@ function Ticker({ snap }) {
       break;
     }
   }
-  if (!last || S.tab === 'events') return html`<span class="tabs-space"></span>`;
+  if (!last || (S.tab === 'events' && !collapsed)) return html`<span class="tabs-space"></span>`;
   return html`<button type="button" class=${cx('ticker', `tone-${last.tone}`)} title="最近的事件：点击查看全部记录"
-    onClick=${() => { setTab('events'); if (S.bottomCollapsed) set({ bottomCollapsed: false }); }}>
+    onClick=${() => { setTab('events'); set({ bottomCollapsed: false }); }}>
     <${Icon} name=${TICK_ICON[last.tone] ?? 'dot'} size=${12} />
     <span class="mono">${fmtT(last.t)}</span><span class="ticker-text">${last.msg}</span>
   </button>`;
@@ -322,19 +320,21 @@ export function Bottom() {
   const snap = S.snap;
   const pending = Object.values(snap.jobs).filter((j) => j.kind !== 'backup' && (j.state === 'waiting' || j.state === 'running')).length;
   const badge = { queue: S.draft.length ? `草案 ${S.draft.length}` : pending ? `${pending}` : '', events: '', verify: '', cli: '' };
-  return html`<section class=${cx('bottom', S.bottomCollapsed && 'is-collapsed')}>
+  // 没有草案也没有队列时面板先收着；玩家点过标签或开合按钮之后就听玩家的。收着的时候哪个标签都不算“当前”
+  const collapsed = isBottomCollapsed();
+  return html`<section class=${cx('bottom', collapsed && 'is-collapsed')}>
     <div class="tabs" role="tablist">
-      ${TABS.map(([id, name, icon]) => html`<button type="button" role="tab" key=${id} aria-selected=${S.tab === id}
-        class=${cx('tab', S.tab === id && 'is-on')} onClick=${() => { setTab(id); if (S.bottomCollapsed) set({ bottomCollapsed: false }); }}>
+      ${TABS.map(([id, name, icon]) => html`<button type="button" role="tab" key=${id} aria-selected=${!collapsed && S.tab === id}
+        class=${cx('tab', !collapsed && S.tab === id && 'is-on')} onClick=${() => { setTab(id); set({ bottomCollapsed: false }); }}>
         <${Icon} name=${icon} /><span>${name}</span>${badge[id] && html`<em>${badge[id]}</em>`}
       </button>`)}
-      <${Ticker} snap=${snap} />
-      <button type="button" class="tab tab-toggle" onClick=${() => set({ bottomCollapsed: !S.bottomCollapsed })}
-        title=${S.bottomCollapsed ? '展开面板' : '收起面板，给场景留出更多空间'}>
-        <${Icon} name=${S.bottomCollapsed ? 'up' : 'down'} /><span>${S.bottomCollapsed ? '展开' : '收起'}</span>
+      <${Ticker} snap=${snap} collapsed=${collapsed} />
+      <button type="button" class="tab tab-toggle" aria-expanded=${!collapsed} onClick=${() => set({ bottomCollapsed: !collapsed })}
+        title=${collapsed ? '展开面板' : '收起面板，给场景留出更多空间'}>
+        <${Icon} name=${collapsed ? 'up' : 'down'} /><span>${collapsed ? '展开' : '收起'}</span>
       </button>
     </div>
-    ${!S.bottomCollapsed && (S.tab === 'queue' ? html`<${QueueTab} snap=${snap} />`
+    ${!collapsed && (S.tab === 'queue' ? html`<${QueueTab} snap=${snap} />`
       : S.tab === 'events' ? html`<${EventsTab} snap=${snap} />`
         : S.tab === 'verify' ? html`<${VerifyTab} snap=${snap} />`
           : html`<${CliTab} />`)}

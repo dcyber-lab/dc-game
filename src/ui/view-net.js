@@ -295,7 +295,8 @@ function StockTray({ snap, plan, y }) {
 }
 
 function Legend({ snap }) {
-  return html`<div class="legend" role="list">
+  // 怎么读图只在悬停时说（帮助和引导里也有），不常驻在画面上
+  return html`<div class="legend" role="list" title="色带的粗细是实际速率，深色车道的宽度是链路容量">
     ${WL_ORDER.map((id) => {
       const wl = snap.workloads[id];
       const agg = snap.net.workloads[id];
@@ -317,7 +318,6 @@ function Legend({ snap }) {
         ${tone === 'bad' && html`<${Icon} name="warn" size=${12} />`}<b>${text}</b>
       </button>`;
     })}
-    <span class="legend-note">色带粗细 = 实际速率；车道宽度 = 链路容量</span>
   </div>`;
 }
 

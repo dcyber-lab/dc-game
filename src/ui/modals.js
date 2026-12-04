@@ -8,7 +8,7 @@ import {
   S, level, closeModal, openModal, draftPut, draftRemove, draftFind, draftReplace, tryCommand,
   loadRecord, deleteRecord, saveManual, exportText, importText, toast, guideStart, guideDecline,
 } from './store.js';
-import { Icon, Mark, Button, shortDev, WlDot } from './kit.js';
+import { Icon, Mark, Button, Fold, shortDev, WlDot } from './kit.js';
 import { leavesWithServers, autoSubnets, checkAccessPlan } from './plan.js';
 import {
   fmtT, fmtClock, fmtDuration, fmtRate, fmtRateLong, fmtData, fmtPower, parseT,
@@ -95,51 +95,62 @@ function Brief({ modal }) {
         : html`${!S.guide.on && html`<${Button} icon="guide" onClick=${withGuide}>打开引导<//>`}
             <${Button} kind="primary" icon="play" onClick=${start}>${started ? '回到机房' : modal.resume ? '从头开始' : '开始接班'}<//>`}`}>
     <p class="brief-lead">${level.tagline}</p>
-    <p>机房已经在承载业务：机柜 A 的在线业务正以 ${fmtRateLong(demandOf('wl-online'))} 持续写入机柜 B 的共享存储，
-      一个 ${fmtData(backup.backup.totalBits)} 的备份也刚刚开始。交班单上留了三件事，都得在这个夜班里办完。</p>
+    <p>交班单上留了三件事，都得在这个夜班里办完：</p>
 
     <ol class="brief-tasks">
       <li>
         <span class="brief-when">${fmtT(o.delivery.deadlineMs)} 前</span>
         <h3>交付新客户</h3>
-        <p>${servers.length} 台新服务器完成安装、启动、网络配置并通过交付验证，合计 ${fmtRateLong(demandOf('wl-new'))} 写入共享存储。</p>
-        <p class="dim">访问隔离：新客户只能访问指定的共享存储服务，不能访问原有客户业务网络和管理网络；管理网络可以访问它的运维服务。</p>
+        <p>${servers.length} 台新服务器装好、配好网络并通过交付验证，上线后以 ${fmtRateLong(demandOf('wl-new'))} 写入共享存储。</p>
       </li>
       <li>
         <span class="brief-when">${fmtT(plan.windowStartMs)}–${fmtT(plan.windowStartMs + plan.durationMs)}</span>
         <h3>${snap.devices[plan.deviceId].name} 维护</h3>
-        <p>按约定的窗口开始，工期 ${fmtDuration(plan.durationMs)}，期间它完全退出承载，全网只剩另一台核心。</p>
-        <p class="dim">维护由你安排的作业驱动，场景不会替你执行；可以提前安排，到点自动开始。</p>
+        <p>工期 ${fmtDuration(plan.durationMs)}。期间它退出承载，全网只剩另一台核心。</p>
       </li>
       <li>
         <span class="brief-when">${fmtT(o.backup.deadlineMs)} 前</span>
         <h3>备份传完</h3>
-        <p>${fmtData(backup.backup.totalBits)} 备份数据全部写入共享存储。限速可在 0～${fmtRate(backup.backup.maxKbps)} 之间调整，0 表示暂停。</p>
-        <p class="dim">进度按实际分配到的速率累计，不是按限速值。</p>
+        <p>${fmtData(backup.backup.totalBits)} 备份数据全部写入共享存储，可以限速或暂停。</p>
       </li>
     </ol>
 
-    <div class="brief-cols">
-      <section>
-        <h3>约束</h3>
-        <ul>
-          <li>在线业务（已有的和新客户的）实际速率低于需求的 ${level.rules.okRatioPct}% 就算受影响；每项业务累计不得超过 ${fmtDuration(level.rules.impactLimitMs)}（游戏时间）。</li>
-          <li>预算 ${level.budget} 点：服务器每台 ${servers[0].cost} 点，${kit.name}每套 ${kit.cost} 点。</li>
-          <li>现场只有一支施工队：安装服务器、安装上联要排队进行。</li>
-        </ul>
-      </section>
-      <section>
-        <h3>怎么玩</h3>
-        <ul>
-          <li>第一次玩可以<b>跟着引导</b>：它会一步步告诉你现在该点哪里，也可以替你做其中一步。顶栏的“引导”随时能开关。</li>
-          <li>先看现网：网络、机房、业务三个视图，点任何对象看详情；也可以用底部的 CLI 查。</li>
-          <li>把想做的变更加入<b>草案</b>，<b>预演</b>看它一路推演到结束的结果，满意后<b>提交</b>。提交后才占用资源，并按游戏时间执行。</li>
-          <li>没有“选方案”的按钮。服务器放哪、要不要加上联、什么时候限速，都由你决定；结算只看实际交付结果。</li>
-        </ul>
-      </section>
-    </div>
-    <p class="brief-model">模型说明：这是确定性的流量级仿真。每条业务流只走一条路径（逐流散列选路）；链路拥塞时，经过它的流按需求比例一起缩放，没有业务优先级。
-      不模拟逐包转发、队列、时延和丢包。所有容量、工期和费用都是游戏参数，不代表真实设备的报价或性能。</p>
+    <section class="brief-rules">
+      <h3>约束</h3>
+      <ul>
+        <li>在线业务受影响（实际速率低于需求的 ${level.rules.okRatioPct}%）每项累计不能超过 ${fmtDuration(level.rules.impactLimitMs)}。</li>
+        <li>访问隔离：新客户只能访问指定的共享存储服务，管理网络可以访问它的运维服务。</li>
+        <li>预算 ${level.budget} 点：服务器每台 ${servers[0].cost} 点，${kit.name}每套 ${kit.cost} 点。</li>
+        <li>只有一支施工队：安装服务器和安装上联要排队。</li>
+      </ul>
+    </section>
+
+    <${Fold} cls="brief-more" title="背景、规则细节与玩法" aside="想细看再展开，简报随时能从顶栏再打开">
+      <p class="brief-bg">机房已经在承载业务：机柜 A 的在线业务正以 ${fmtRateLong(demandOf('wl-online'))} 持续写入机柜 B 的共享存储，
+        一个 ${fmtData(backup.backup.totalBits)} 的备份也刚刚开始。</p>
+      <div class="brief-cols">
+        <section>
+          <h3>规则细节</h3>
+          <ul>
+            <li>受影响时间按游戏时间累计，已有的和新客户的在线业务分别计算；备份不计入。</li>
+            <li>访问隔离的完整要求：新客户不能访问原有客户业务网络和管理网络。交付验证会逐项检查允许和禁止的访问关系。</li>
+            <li>维护由你安排的作业驱动，场景不会替你执行；可以提前安排，到点自动开始。</li>
+            <li>备份限速可在 0～${fmtRate(backup.backup.maxKbps)} 之间调整，0 表示暂停；进度按实际分配到的速率累计，不是按限速值。</li>
+          </ul>
+        </section>
+        <section>
+          <h3>怎么玩</h3>
+          <ul>
+            <li>第一次玩可以<b>跟着引导</b>：它会一步步告诉你现在该点哪里，也可以替你做其中一步。顶栏的“引导”随时能开关。</li>
+            <li>先看现网：网络、机房、业务三个视图，点任何对象看详情；也可以用底部的 CLI 查。</li>
+            <li>把想做的变更加入<b>草案</b>，<b>预演</b>看它一路推演到结束的结果，满意后<b>提交</b>。提交后才占用资源，并按游戏时间执行。</li>
+            <li>没有“选方案”的按钮。服务器放哪、要不要加上联、什么时候限速，都由你决定；结算只看实际交付结果。</li>
+          </ul>
+        </section>
+      </div>
+      <p class="brief-model">模型说明：这是确定性的流量级仿真。每条业务流只走一条路径（逐流散列选路）；链路拥塞时，经过它的流按需求比例一起缩放，没有业务优先级。
+        不模拟逐包转发、队列、时延和丢包。所有容量、工期和费用都是游戏参数，不代表真实设备的报价或性能。</p>
+    <//>
   <//>`;
 }
 
@@ -830,6 +841,8 @@ function Help() {
         <ul>
           <li><b>空格</b> 暂停或继续；<b>N</b> 暂停并跳到下一个事件；<b>Esc</b> 关闭对话框或取消选择。</li>
           <li>场景可以用滚轮缩放、按住拖动；点设备、链路、机柜、业务查看详情。切换视图时选择保持不变。</li>
+          <li>网络视图里，深色车道的宽度是链路容量，色带的粗细是实际速率。虚线是草案，斜纹是已提交、正在施工。</li>
+          <li>底部面板在没有草案和队列时是收起的，加入第一条草案后自动展开；点标签或“展开 / 收起”可以自己控制。</li>
           <li><b>草案</b>不占用任何资源，可以随时改；<b>提交</b>后预留机位、端口和预算，作业按游戏时间执行。</li>
           <li><b>预演</b>把草案和已提交的队列放到世界副本上一路推演到结束，不动正式世界；世界或草案变了，预演会标为过期。</li>
           <li>尚未开始的作业可以取消并释放预留；已经开始的不能撤销，只能补救。</li>

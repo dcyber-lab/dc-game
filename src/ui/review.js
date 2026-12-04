@@ -8,7 +8,7 @@ import {
   S, level, closeModal, runPreview, previewStale, commitDraft, newGame, loadCheckpoint,
 } from './store.js';
 import {
-  WL, WL_ORDER, Icon, Mark, Button, WlDot, STATUS_NAME, STATUS_TONE,
+  WL, WL_ORDER, Icon, Mark, Button, WlDot, Fold, STATUS_NAME, STATUS_TONE,
 } from './kit.js';
 import { goalStates } from './chrome.js';
 import { Shell } from './shell.js';
@@ -476,8 +476,7 @@ function MaintCompare({ snap }) {
 function CommandLog({ snap }) {
   const log = snap.commandLog;
   if (log.length === 0) return html`<p class="d-note">这一局没有提交过任何命令。</p>`;
-  return html`<details class="chart-table">
-    <summary>全部 ${log.length} 条命令</summary>
+  return html`<div class="chart-table">
     <table class="d-table">
       <thead><tr><th>时间</th><th>命令</th><th>结果</th></tr></thead>
       <tbody>
@@ -488,10 +487,15 @@ function CommandLog({ snap }) {
         </tr>`)}
       </tbody>
     </table>
-  </details>`;
+  </div>`;
 }
 
-function Section({ title, aside, children }) {
+/**
+ * 报告里的一节。fold 的小节平时只露标题：报告的第一屏只放结论和逐项条件，
+ * 依据、图表和对比都还在，想看再展开；open 让出了问题的那一节自己打开。
+ */
+function Section({ title, aside, children, fold = false, open = false }) {
+  if (fold) return html`<${Fold} cls="r-fold" title=${title} aside=${aside} open=${open}>${children}<//>`;
   return html`<section class="r-sec">
     <h3><span>${title}</span>${aside && html`<small>${aside}</small>`}</h3>
     ${children}
@@ -538,14 +542,11 @@ export function PreviewModal() {
       </div>
     </div>
 
-    <${Section} title="依据" aside=${`内核 ${result.base.kernelVersion} · 关卡 ${result.base.levelId} v${result.base.levelVersion} · 已受理命令 ${result.base.rev} 条`}>
-      <ul class="basis">
-        <li>快照时间 <b class="mono">${fmtT(result.base.timeMs)}</b>：已提交的作业和定时命令照常执行。</li>
-        ${result.assumptions.map((a, i) => html`<li key=${i}>${a}</li>`)}
-      </ul>
-    <//>
+    <${Section} title="预计结果"><${Objectives} snap=${final} /><//>
 
-    <${Section} title="计划动作" aside=${result.commands.length ? `草案 ${result.commands.length} 项，按顺序在快照时刻提交` : ''}>
+    <${Section} fold open=${rejected.length > 0 || failedJobs.length > 0} title="计划动作"
+      aside=${result.commands.length === 0 ? '草案是空的' : rejected.length > 0 ? `草案 ${result.commands.length} 项，其中 ${rejected.length} 项会被拒绝`
+        : `草案 ${result.commands.length} 项，都能受理`}>
       ${result.commands.length === 0
         ? html`<p class="d-note">草案是空的：这次预演的是“什么都不再做，已提交的队列照常跑完”的结果。</p>`
         : html`<ol class="plan-cmds">
@@ -562,10 +563,7 @@ export function PreviewModal() {
       ${rejected.length === 0 && failedJobs.length === 0 && result.commands.length > 0 && html`<p class="d-note">前置条件：计划里的命令都能被受理，作业都能按依赖顺序开始。</p>`}
     <//>
 
-    <${Section} title="预计结果"><${Objectives} snap=${final} /><//>
-    <${Section} title="方案表现" aside="分项列出，不合成总分"><${Tiles} snap=${final} /><//>
-
-    <${Section} title="路径变化与关键时刻" aside="之后会发生的事">
+    <${Section} fold open=${failed.length > 0} title="路径变化与关键时刻" aside=${`之后会发生的 ${future.length} 件事`}>
       ${reroutes.length > 0 && html`<p class="d-note">路径变化：${reroutes.map((s) => `${fmtT(s.t0)} 有 ${s.rerouted} 条流改道`).join('；')}。</p>`}
       ${future.length === 0
         ? html`<p class="d-note">到结束为止没有新的事件。</p>`
@@ -576,8 +574,16 @@ export function PreviewModal() {
           </ol>`}
     <//>
 
-    <${Section} title="流量与时间线" aside="快照之前是已经发生的，之后是预测"><${Charts} snap=${final} /><//>
-    <${Section} title="维护前、中、后"><${MaintCompare} snap=${final} /><//>
+    <${Section} fold title="方案表现" aside="支出、余量和链路峰值，分项列出"><${Tiles} snap=${final} /><//>
+    <${Section} fold title="流量与时间线" aside="快照之前是已经发生的，之后是预测"><${Charts} snap=${final} /><//>
+    <${Section} fold title="维护前、中、后" aside="各项业务和链路的对比"><${MaintCompare} snap=${final} /><//>
+
+    <${Section} fold title="依据" aside=${`内核 ${result.base.kernelVersion} · 关卡 ${result.base.levelId} v${result.base.levelVersion} · 已受理命令 ${result.base.rev} 条`}>
+      <ul class="basis">
+        <li>快照时间 <b class="mono">${fmtT(result.base.timeMs)}</b>：已提交的作业和定时命令照常执行。</li>
+        ${result.assumptions.map((a, i) => html`<li key=${i}>${a}</li>`)}
+      </ul>
+    <//>
   <//>`;
 }
 
@@ -625,8 +631,6 @@ export class ReviewModal extends Component {
 
       <${Section} title="交付条件"><${Objectives} snap=${snap} /><//>
       <${Section} title="发生了什么" aside="受影响的业务、起止时间、原因和当时的操作"><${Incidents} snap=${snap} /><//>
-      <${Section} title="方案表现" aside="分项列出，不合成总分"><${Tiles} snap=${snap} /><//>
-
       <${Section} title="成就" aside="只描述方案特点，不影响是否通关">
         <ul class="ach-list">
           ${level.achievements.map((a) => {
@@ -639,10 +643,11 @@ export class ReviewModal extends Component {
         </ul>
       <//>
 
-      <${Section} title="流量与时间线" aside="整个夜班的实际记录"><${Charts} snap=${snap} /><//>
-      <${Section} title="维护前、中、后"><${MaintCompare} snap=${snap} /><//>
+      <${Section} fold title="方案表现" aside="支出、余量和链路峰值，分项列出，不合成总分"><${Tiles} snap=${snap} /><//>
+      <${Section} fold title="流量与时间线" aside="整个夜班的实际记录"><${Charts} snap=${snap} /><//>
+      <${Section} fold title="维护前、中、后" aside="各项业务和链路的对比"><${MaintCompare} snap=${snap} /><//>
 
-      <${Section} title="故障依赖" aside="按结束时的部署和依赖重新求解">
+      <${Section} fold title="故障依赖" aside="按结束时的部署和依赖重新求解">
         <table class="r-table r-compact">
           <thead><tr><th>假设</th><th>受影响的业务</th></tr></thead>
           <tbody>
@@ -658,7 +663,7 @@ export class ReviewModal extends Component {
         <p class="d-note">只统计当时仍在传输的业务。影响来自实际依赖：只要数据要写进同一套存储，放在哪个机柜都躲不开它的故障。</p>
       <//>
 
-      <${Section} title="操作记录"><${CommandLog} snap=${snap} /><//>
+      <${Section} fold title="操作记录" aside=${`共 ${snap.commandLog.length} 条命令`}><${CommandLog} snap=${snap} /><//>
     <//>`;
   }
 }

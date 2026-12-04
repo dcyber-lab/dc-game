@@ -38,6 +38,7 @@ const PATHS = {
   lock: 'M4.5 7.2h7v5.6h-7zM6 7.2V5.4a2 2 0 014 0v1.8',
   term: 'M2.5 3.5h11v9h-11zM5 6.5l2 1.6-2 1.6M8.6 10h2.4',
   guide: 'M8 2.5a5.5 5.5 0 100 11 5.5 5.5 0 000-11zM10.4 5.6L9.1 9.1l-3.5 1.3 1.3-3.5z',
+  chev: 'M6 3.5L10.5 8 6 12.5',
 };
 
 /** 16px 的线条图标。 */
@@ -48,6 +49,17 @@ export function Icon({ name, size = 14, title }) {
     role=${title ? 'img' : 'presentation'} aria-label=${title} aria-hidden=${title ? null : 'true'}>
     <path d=${PATHS[name]} />
   </svg>`;
+}
+
+/**
+ * 可展开的小节：平时只露一行标题，细节点开再看。
+ * open 只管初始状态，以及“出了问题时自动展开”；玩家自己开合过之后，重绘不会把它改回去。
+ */
+export function Fold({ title, aside, open = false, cls, children }) {
+  return html`<details class=${cx('fold', cls)} open=${open}>
+    <summary><${Icon} name="chev" size=${12} /><span class="fold-title">${title}</span>${aside && html`<small>${aside}</small>`}</summary>
+    <div class="fold-body">${children}</div>
+  </details>`;
 }
 
 const TONE_ICON = { good: 'check', bad: 'x', warn: 'warn', idle: 'dot', info: 'dot' };

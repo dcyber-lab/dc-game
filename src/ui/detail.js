@@ -5,7 +5,7 @@ import {
   S, level, select, openModal, draftPut, dispatch, runWhatIf, setView,
 } from './store.js';
 import {
-  WL, WL_ORDER, Icon, Mark, SegBar, Meter, Button, WlDot, shortDev, pctText, STATUS_NAME,
+  WL, WL_ORDER, Icon, Mark, SegBar, Meter, Button, WlDot, Fold, shortDev, pctText, STATUS_NAME,
 } from './kit.js';
 import { goalStates } from './chrome.js';
 import {
@@ -71,15 +71,28 @@ function Overview({ snap }) {
       <div><span class="d-kicker">当班概览</span><h2>${level.title}</h2></div>
     </header>
     <${Section} title="规划变更" aside="先进草案，预演后提交">
-      <div class="d-actions">
-        <${Button} icon="plus" guide="act-place" onClick=${() => openModal({ type: 'place' })} disabled=${stock === 0}
-          title=${stock === 0 ? '新服务器已全部领用' : ''}>放置服务器<//>
-        <${Button} icon="plus" guide="act-netcfg" onClick=${() => openModal({ type: 'netcfg' })}>新客户网络配置<//>
-        <${Button} icon="plus" guide="act-validate" onClick=${() => draftPut({ type: 'RunValidation', workloadId: 'wl-new' })}
-          disabled=${delivered}>交付验证<//>
-        <${Button} icon="plus" guide="act-link" onClick=${() => openModal({ type: 'link' })}>新增上联<//>
-        <${Button} icon="plus" guide="act-maint" onClick=${() => openModal({ type: 'maint' })}>安排维护<//>
-        <${Button} icon="plus" guide="act-rate" onClick=${() => openModal({ type: 'rate' })}>备份限速<//>
+      <div class="d-group">
+        <h4>交付新客户</h4>
+        <div class="d-actions">
+          <${Button} icon="plus" guide="act-place" onClick=${() => openModal({ type: 'place' })} disabled=${stock === 0}
+            title=${stock === 0 ? '新服务器已全部领用' : ''}>放置服务器<//>
+          <${Button} icon="plus" guide="act-netcfg" onClick=${() => openModal({ type: 'netcfg' })}>新客户网络配置<//>
+          <${Button} icon="plus" guide="act-validate" onClick=${() => draftPut({ type: 'RunValidation', workloadId: 'wl-new' })}
+            disabled=${delivered}>交付验证<//>
+        </div>
+      </div>
+      <div class="d-group">
+        <h4>维护与备份</h4>
+        <div class="d-actions">
+          <${Button} icon="plus" guide="act-maint" onClick=${() => openModal({ type: 'maint' })}>安排维护<//>
+          <${Button} icon="plus" guide="act-rate" onClick=${() => openModal({ type: 'rate' })}>备份限速<//>
+        </div>
+      </div>
+      <div class="d-group">
+        <h4>扩容</h4>
+        <div class="d-actions">
+          <${Button} icon="plus" guide="act-link" onClick=${() => openModal({ type: 'link' })}>新增上联<//>
+        </div>
       </div>
     <//>
     <${Section} title="业务">
@@ -98,7 +111,7 @@ function Overview({ snap }) {
         })}
       </ul>
     <//>
-    <${Section} title="机柜余量">
+    <${Fold} cls="d-fold" title="机柜余量" aside="机位、电力和端口">
       <table class="d-table">
         <thead><tr><th>机柜</th><th>机位</th><th>电力</th><th>接入口</th><th>上联口</th></tr></thead>
         <tbody>
@@ -112,7 +125,7 @@ function Overview({ snap }) {
         </tbody>
       </table>
     <//>
-    <p class="d-note">点击场景里的设备、链路或业务查看详情。所有数字都来自同一个仿真状态。</p>
+    <p class="d-note">点场景里的设备、链路或业务，可以看它的详情。</p>
   </div>`;
 }
 
