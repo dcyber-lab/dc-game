@@ -37,6 +37,14 @@ npm run build
 
 产物是 `dist/dc-game.html`（约 300 KB，脚本和样式都内联；字体从 Google Fonts 加载，加载不到时用系统字体）。
 
+## 部署到 GitHub Pages
+
+仓库带有一个工作流（`.github/workflows/pages.yml`）：每次推送到 `main`，先跑测试，再把游戏打成单个 HTML 发布到 GitHub Pages；拉取请求只跑测试和构建，不发布。也可以在 Actions 页面手动运行它。
+
+第一次使用前，在仓库的 Settings → Pages → Build and deployment 里把 Source 选为 **GitHub Actions**。发布后的地址是 `https://<用户名>.github.io/dc-game/`，本仓库即 <https://dcyber-lab.github.io/dc-game/>。
+
+如果发布任务提示所在分支“is not allowed to deploy to github-pages”，到 Settings → Environments → github-pages 的 Deployment branches 里加上 `main`。
+
 ## 怎么玩
 
 1. **规划**：在右侧“规划变更”里放置服务器、配置新客户网络、安排维护、给备份限速……这些先进入**草案**，不占任何资源，随时能改。
@@ -115,6 +123,7 @@ src/vendor/             随仓库分发的 Preact 与 htm（见该目录的 READ
 tests/                  内核、CLI 与规划函数的测试
 tools/serve.mjs         零依赖的静态服务器（npm start）
 tools/build-single.mjs  可选的单文件构建（npm run build）
+.github/workflows/pages.yml   测试并发布到 GitHub Pages
 tools/find-seed.mjs     首关固定流夹具的种子搜索（npm run fixture）
 ```
 
