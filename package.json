@@ -1,0 +1,19 @@
+{
+  "name": "dc-game",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "DC Game：数据中心网络工程策略游戏，首关《接班第一夜》",
+  "scripts": {
+    "start": "node tools/serve.mjs",
+    "test": "node --test",
+    "fixture": "node tools/find-seed.mjs",
+    "build": "node tools/build-single.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  }
+}

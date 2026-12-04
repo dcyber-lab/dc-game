@@ -1,0 +1,60 @@
+# 测试，并把游戏发布到 GitHub Pages。
+#
+# · 推送到 main：跑测试 → 打成单个 HTML → 发布。
+# · 拉取请求：只跑测试和构建，不发布。
+# · 也可以在 Actions 页面手动运行（Run workflow），从所选分支发布一次。
+#
+# 仓库需要在 Settings → Pages → Build and deployment 里把 Source 选为 “GitHub Actions”。
+name: 测试与发布
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: 测试与构建
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - name: 安装构建依赖
+        run: npm ci
+      - name: 测试
+        run: npm test
+      - name: 构建单文件版本
+        run: node tools/build-single.mjs _site/index.html
+      - name: 上传站点
+        if: github.event_name != 'pull_request'
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: _site
+
+  deploy:
+    name: 发布到 GitHub Pages
+    if: github.event_name != 'pull_request'
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write # 发布到 Pages
+      id-token: write # 让 Pages 核实这次发布来自本仓库的工作流
+      actions: read # 读取上一步上传的站点
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    # 同一时间只发布一次；排队中的旧发布会被更新的取代，正在进行的不打断
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    steps:
+      - name: 发布
+        id: deployment
+        uses: actions/deploy-pages@v5
