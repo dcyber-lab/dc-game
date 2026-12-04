@@ -18,6 +18,49 @@ export const DRAFT_PRIORITY = {
   SetInterface: 5,
 };
 
+/** 同一件事在草案里只保留一条：再次规划时替换原来的条目。 */
+function uniqueKey(cmd) {
+  switch (cmd.type) {
+    case 'PlaceServers': return 'place';
+    case 'ApplyNetworkConfig': return `net:${cmd.zoneId}`;
+    case 'RunValidation': return `validate:${cmd.workloadId}`;
+    case 'ScheduleMaintenance': return `maint:${cmd.deviceId}`;
+    case 'AddLink': return `link:${cmd.a}:${cmd.b}`;
+    case 'SetBackupRate': return `rate:${cmd.executeAtMs ?? 'now'}`;
+    case 'SetInterface': return `if:${cmd.deviceId}:${cmd.portId}:${cmd.executeAtMs ?? 'now'}`;
+    default: return `${cmd.type}:${JSON.stringify(cmd)}`;
+  }
+}
+
+const whenOf = (cmd) => cmd.executeAtMs ?? cmd.startAtMs ?? -1;
+
+/**
+ * 把一条命令放进草案列表，返回新列表和它的位置（不修改原列表）。
+ * @param {{id: number, cmd: object}[]} list
+ */
+export function insertDraft(list, cmd, id) {
+  const key = uniqueKey(cmd);
+  const existing = list.findIndex((d) => uniqueKey(d.cmd) === key);
+  if (existing >= 0) {
+    const next = list.slice();
+    next[existing] = { id: list[existing].id, cmd };
+    return { list: next, index: existing };
+  }
+  const pri = DRAFT_PRIORITY[cmd.type] ?? 9;
+  let index = list.length;
+  for (let i = 0; i < list.length; i++) {
+    const other = list[i].cmd;
+    const otherPri = DRAFT_PRIORITY[other.type] ?? 9;
+    if (otherPri > pri || (otherPri === pri && pri === 5 && whenOf(other) > whenOf(cmd))) {
+      index = i;
+      break;
+    }
+  }
+  const next = list.slice();
+  next.splice(index, 0, { id, cmd });
+  return { list: next, index };
+}
+
 const shortName = (world, id) => world.devices[id]?.name.replace('新客户服务器 ', 'N') ?? id;
 
 /** 草案条目的标题与补充说明。 */

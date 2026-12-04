@@ -5,7 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { parseCidr, cidrOverlaps } from '../src/sim/ip.js';
 import {
-  DRAFT_PRIORITY, autoSubnets, checkAccessPlan, draftText, leavesWithServers,
+  DRAFT_PRIORITY, autoSubnets, checkAccessPlan, draftText, insertDraft, leavesWithServers,
 } from '../src/ui/plan.js';
 import {
   level, newGame, T, must, place, STANDARD_POLICIES, ALL_C,
@@ -218,4 +218,47 @@ test('草案的先后与落位统计：读的是规划后的世界，不改动�
   assert.ok(order.indexOf('PlaceServers') < order.indexOf('ApplyNetworkConfig'));
   assert.ok(order.indexOf('ApplyNetworkConfig') < order.indexOf('RunValidation'));
   assert.ok(order.indexOf('RunValidation') < order.indexOf('ScheduleMaintenance'));
+});
+
+test('草案的排列：同一件事只留一条，其余按施工 → 配置 → 验证 → 维护 → 限速排好', () => {
+  const rate = (gbps, at) => ({ type: 'SetBackupRate', jobId: 'backup-01', gbps, ...(at === undefined ? {} : { executeAtMs: at }) });
+  const cmds = [
+    rate(40, T(30)),
+    { type: 'RunValidation', workloadId: 'wl-new' },
+    { type: 'ScheduleMaintenance', deviceId: 'spine-1', startAtMs: T(20) },
+    rate(10, T(20)),
+    { type: 'ApplyNetworkConfig', zoneId: 'cust-new', subnets: [], policies: [] },
+    { type: 'PlaceServers', placements: [{ serverId: 'srv-n1', rackId: 'rack-c' }] },
+    rate(20),
+  ];
+  let list = [];
+  cmds.forEach((cmd, i) => {
+    const before = list;
+    const r = insertDraft(list, cmd, i + 1);
+    assert.equal(r.list[r.index].cmd, cmd);
+    assert.notEqual(r.list, before); // 不修改原列表
+    list = r.list;
+  });
+  assert.deepEqual(list.map((d) => [d.cmd.type, d.cmd.executeAtMs ?? null]), [
+    ['PlaceServers', null],
+    ['ApplyNetworkConfig', null],
+    ['RunValidation', null],
+    ['ScheduleMaintenance', null],
+    ['SetBackupRate', null], // 立即生效的排在定时的前面
+    ['SetBackupRate', T(20)],
+    ['SetBackupRate', T(30)],
+  ]);
+  for (const [a, b] of [[0, 1], [1, 2], [2, 3], [3, 4]]) {
+    assert.ok(DRAFT_PRIORITY[list[a].cmd.type] <= DRAFT_PRIORITY[list[b].cmd.type]);
+  }
+
+  // 再规划一次放置：替换原条目，位置和编号不变
+  const again = { type: 'PlaceServers', placements: [{ serverId: 'srv-n1', rackId: 'rack-b' }] };
+  const replaced = insertDraft(list, again, 99);
+  assert.equal(replaced.index, 0);
+  assert.equal(replaced.list.length, list.length);
+  assert.deepEqual(replaced.list[0], { id: 6, cmd: again });
+  // 同一时刻的限速也只留一条；不同时刻的各算各的
+  assert.equal(insertDraft(list, rate(15, T(20)), 100).list.length, list.length);
+  assert.equal(insertDraft(list, rate(15, T(25)), 100).list.length, list.length + 1);
 });

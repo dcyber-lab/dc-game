@@ -5,8 +5,8 @@
 
 import { html, cx, Component } from './h.js';
 import {
-  S, level, set, closeModal, openModal, draftPut, draftRemove, draftFind, draftReplace, tryCommand,
-  loadRecord, deleteRecord, saveManual, exportText, importText, toast,
+  S, level, closeModal, openModal, draftPut, draftRemove, draftFind, draftReplace, tryCommand,
+  loadRecord, deleteRecord, saveManual, exportText, importText, toast, guideStart, guideDecline,
 } from './store.js';
 import { Icon, Mark, Button, shortDev, WlDot } from './kit.js';
 import { leavesWithServers, autoSubnets, checkAccessPlan } from './plan.js';
@@ -16,6 +16,8 @@ import {
 import { KERNEL_VERSION } from '../sim/units.js';
 import { CLI_COMMANDS } from '../cli/cli.js';
 import { Shell } from './shell.js';
+import { guideTip } from './guide.js';
+import { SUGGEST } from './guide-steps.js';
 import { PreviewModal, ReviewModal } from './review.js';
 
 // —— 公共零件 ——
@@ -68,8 +70,14 @@ function Brief({ modal }) {
   const demandOf = (wlId) => snap.flows.filter((f) => f.wl === wlId).reduce((n, f) => n + (f.demandKbps ?? 0), 0);
   const kit = level.catalog.uplinkKit;
   const started = snap.timeMs > 0 || snap.commandLog.length > 0;
-  const start = () => {
-    set({ briefed: true });
+  const first = !S.guide.known; // 第一次来：主推引导。怎么关掉简报都会带上引导，除非明确说不要
+  const start = () => closeModal();
+  const plain = () => {
+    guideDecline();
+    closeModal();
+  };
+  const withGuide = () => {
+    guideStart();
     closeModal();
   };
   const resume = async () => {
@@ -81,7 +89,11 @@ function Brief({ modal }) {
     foot=${html`
       <span class="foot-note">时钟现在是暂停的：先调查、再规划，准备好了再让时间走。</span>
       ${modal.resume && html`<${Button} kind="solid" icon="retry" onClick=${resume}>继续上次进度（${fmtT(modal.resume.timeMs)}）<//>`}
-      <${Button} kind="primary" icon="play" onClick=${start}>${started ? '回到机房' : modal.resume ? '从头开始' : '开始接班'}<//>`}>
+      ${first
+        ? html`<${Button} onClick=${plain}>${started ? '回到机房，不用引导' : '直接开始，不用引导'}<//>
+            <${Button} kind="primary" icon="guide" onClick=${start}>${started ? '打开引导' : '跟着引导开始'}<//>`
+        : html`${!S.guide.on && html`<${Button} icon="guide" onClick=${withGuide}>打开引导<//>`}
+            <${Button} kind="primary" icon="play" onClick=${start}>${started ? '回到机房' : modal.resume ? '从头开始' : '开始接班'}<//>`}`}>
     <p class="brief-lead">${level.tagline}</p>
     <p>机房已经在承载业务：机柜 A 的在线业务正以 ${fmtRateLong(demandOf('wl-online'))} 持续写入机柜 B 的共享存储，
       一个 ${fmtData(backup.backup.totalBits)} 的备份也刚刚开始。交班单上留了三件事，都得在这个夜班里办完。</p>
@@ -119,6 +131,7 @@ function Brief({ modal }) {
       <section>
         <h3>怎么玩</h3>
         <ul>
+          <li>第一次玩可以<b>跟着引导</b>：它会一步步告诉你现在该点哪里，也可以替你做其中一步。顶栏的“引导”随时能开关。</li>
           <li>先看现网：网络、机房、业务三个视图，点任何对象看详情；也可以用底部的 CLI 查。</li>
           <li>把想做的变更加入<b>草案</b>，<b>预演</b>看它一路推演到结束的结果，满意后<b>提交</b>。提交后才占用资源，并按游戏时间执行。</li>
           <li>没有“选方案”的按钮。服务器放哪、要不要加上联、什么时候限速，都由你决定；结算只看实际交付结果。</li>
@@ -181,6 +194,7 @@ class PlaceModal extends Component {
     const dst = snap.devices[snap.workloads[stock[0]?.owner ?? level.objectives.delivery.workloadId].dst];
     const cost = cmd ? cmd.placements.reduce((n, p) => n + snap.devices[p.serverId].cost, 0) : 0;
     const left = snap.budget.total - snap.budget.spent - snap.budget.reserved;
+    const tip = guideTip('place', { empty: stock.length === 0, ok: Boolean(cmd && t.result.ok) });
 
     const save = () => {
       if (cmd) draftPut(cmd);
@@ -188,12 +202,13 @@ class PlaceModal extends Component {
       closeModal();
     };
 
-    return html`<${Shell} title="放置服务器" kicker="规划" size="lg"
+    return html`<${Shell} title="放置服务器" kicker="规划" size="lg" tip=${tip}
       foot=${html`
         <${Button} onClick=${closeModal}>取消<//>
         ${!cmd && draft
           ? html`<${Button} kind="primary" icon="trash" onClick=${save}>从草案移除<//>`
-          : html`<${Button} kind="primary" icon="plus" disabled=${!cmd || !t.result.ok} onClick=${save}>${draft ? '更新草案' : '加入草案'}<//>`}`}>
+          : html`<${Button} kind="primary" icon="plus" disabled=${!cmd || !t.result.ok} pulse=${tip?.focus === 'save'}
+              onClick=${save}>${draft ? '更新草案' : '加入草案'}<//>`}`}>
       ${stock.length === 0
         ? html`<p class="d-note">新服务器已经全部领用，没有可放置的库存。</p>`
         : html`
@@ -217,7 +232,8 @@ class PlaceModal extends Component {
               <tr class="choice-all">
                 <th scope="row">全部</th>
                 <td><button type="button" class="link-btn" onClick=${() => this.pickAll(null)}>都不放</button></td>
-                ${racks.map((r) => html`<td key=${r.id}><button type="button" class="link-btn" disabled=${!fits[r.id].ok}
+                ${racks.map((r) => html`<td key=${r.id}><button type="button" disabled=${!fits[r.id].ok}
+                  class=${cx('link-btn', tip?.focus === 'all' && r.id === SUGGEST.rackId && 'is-guide-on')}
                   onClick=${() => this.pickAll(r.id)}>全放 ${r.label}</button></td>`)}
               </tr>
             </tbody>
@@ -336,6 +352,12 @@ class NetcfgModal extends Component {
     const t = trial(cmd);
     const checks = checkAccessPlan(world, level, spec);
     const failing = checks.filter((c) => !c.ok).length;
+    const tip = guideTip('netcfg', { empty: leaves.length === 0, ok: t.result.ok, failing, rules: rules.length });
+    // “替我填好”：建议的两条规则，并且每个网段都宣告
+    const fillSuggested = () => this.setState({
+      rules: tip.fill,
+      subnets: Object.fromEntries(Object.entries(subnets).map(([id, s]) => [id, { ...s, advertise: true }])),
+    });
 
     const autoAll = () => {
       const auto = autoSubnets(world, this.zoneId, leaves.map((l) => l.leafId));
@@ -353,11 +375,13 @@ class NetcfgModal extends Component {
       ${zones.map((z) => html`<option key=${z.id} value=${z.id}>${z.name}</option>`)}
     </select>`;
 
-    return html`<${Shell} title=${`${zone.name}配置`} kicker="规划" size="lg"
+    return html`<${Shell} title=${`${zone.name}配置`} kicker="规划" size="lg" tip=${tip}
+      tipAction=${tip?.fill && { label: rules.length ? '替我改好' : '替我填好这两条', run: fillSuggested }}
       foot=${html`
         ${t.result.ok && failing > 0 && html`<span class="foot-note"><${Mark} tone="warn">${failing} 项访问关系不符合要求<//> 仍然可以提交，但交付验证会指出问题。</span>`}
         <${Button} onClick=${closeModal}>取消<//>
-        <${Button} kind="primary" icon="plus" disabled=${!t.result.ok} onClick=${save}>${draft ? '更新草案' : '加入草案'}<//>`}>
+        <${Button} kind="primary" icon="plus" disabled=${!t.result.ok} pulse=${tip?.focus === 'save'}
+          onClick=${save}>${draft ? '更新草案' : '加入草案'}<//>`}>
       ${leaves.length === 0
         ? html`<p class="d-alert"><${Mark} tone="idle">还没有服务器<//> 网段和网关配在服务器所在的接入交换机上：先规划放置，再回来配置网络。</p>
             <div class="d-actions"><${Button} icon="plus" onClick=${() => openModal({ type: 'place' })}>放置服务器<//></div>`
@@ -545,6 +569,7 @@ class MaintModal extends Component {
     const through = links.reduce((n, l) => n + snap.net.links[l.id].ab.loadKbps, 0);
     const flows = Object.values(snap.net.flows).filter((f) => f.rateKbps > 0 && f.hops.some((h) => h.to === dev.id)).length;
     const late = startAtMs !== null && startAtMs > plan.windowStartMs;
+    const tip = guideTip('maint', { ok: Boolean(t?.result.ok), late });
 
     const save = () => {
       draftPut(cmd);
@@ -555,11 +580,12 @@ class MaintModal extends Component {
       closeModal();
     };
 
-    return html`<${Shell} title=${`安排 ${dev.name} 维护`} kicker="规划" size="md"
+    return html`<${Shell} title=${`安排 ${dev.name} 维护`} kicker="规划" size="md" tip=${tip}
       foot=${html`
         ${this.draftId !== null && html`<${Button} icon="trash" onClick=${remove}>从草案移除<//>`}
         <${Button} onClick=${closeModal}>取消<//>
-        <${Button} kind="primary" icon="plus" disabled=${!t?.result.ok} onClick=${save}>${this.draftId !== null ? '更新草案' : '加入草案'}<//>`}>
+        <${Button} kind="primary" icon="plus" disabled=${!t?.result.ok} pulse=${tip?.focus === 'save'}
+          onClick=${save}>${this.draftId !== null ? '更新草案' : '加入草案'}<//>`}>
       <p class="modal-lead">约定的维护窗口是 ${fmtT(plan.windowStartMs)}–${fmtT(plan.windowStartMs + plan.durationMs)}。
         提交后到点自动开始，不需要你卡着时间点击。</p>
       <div class="form-row">
@@ -597,7 +623,13 @@ class RateModal extends Component {
     const job = snap.jobs[this.jobId];
     const m = snap.objectives.maintenance;
     const at = editing?.cmd.executeAtMs;
-    const nextMark = snap.timeMs < m.windowStartMs ? m.windowStartMs : snap.timeMs < m.windowEndMs ? m.windowEndMs : snap.timeMs;
+    // 定时的默认时刻：维护窗口的起止里，还没到、也还没安排过限速的那一个
+    const taken = new Set([
+      ...S.draft.filter((d) => d.cmd.type === 'SetBackupRate').map((d) => d.cmd.executeAtMs),
+      ...snap.timed.filter((x) => x.cmd.type === 'SetBackupRate').map((x) => x.atMs),
+    ]);
+    const nextMark = [m.windowStartMs, m.windowEndMs].find((x) => x > snap.timeMs && !taken.has(x)) ?? snap.timeMs;
+    this.nextMark = nextMark;
     this.state = {
       gbps: editing ? Number(editing.cmd.gbps) : job.limitKbps / 1e6,
       mode: at !== undefined ? 'at' : 'now',
@@ -617,6 +649,8 @@ class RateModal extends Component {
     const t = cmd ? trial(cmd, this.editId) : null;
     const kbps = Math.round(gbps * 1e6);
     const need = kbps > 0 ? Math.ceil(job.remainingBits / kbps) : null;
+    const tip = guideTip('rate', { cmd, editing: this.editId !== null });
+    const fill = tip?.fill;
 
     const save = () => {
       if (this.editId !== null) draftReplace(this.editId, cmd);
@@ -625,10 +659,19 @@ class RateModal extends Component {
     };
     const setRate = (v) => this.setState({ gbps: Math.max(0, Math.min(max, v)) });
 
-    return html`<${Shell} title="备份限速" kicker="规划" size="md"
+    return html`<${Shell} title="备份限速" kicker="规划" size="md" tip=${tip}
+      tipAction=${fill && {
+        label: '替我填好',
+        run: () => this.setState({
+          gbps: Number(fill.gbps),
+          mode: fill.executeAtMs === undefined ? 'now' : 'at',
+          text: fmtClock(fill.executeAtMs ?? this.nextMark),
+        }),
+      }}
       foot=${html`
         <${Button} onClick=${closeModal}>取消<//>
-        <${Button} kind="primary" icon="plus" disabled=${!t?.result.ok} onClick=${save}>${this.editId !== null ? '更新草案' : '加入草案'}<//>`}>
+        <${Button} kind="primary" icon="plus" disabled=${!t?.result.ok} pulse=${tip?.focus === 'save'}
+          onClick=${save}>${this.editId !== null ? '更新草案' : '加入草案'}<//>`}>
       <dl class="kv kv-inline">
         <div><dt>当前限速</dt><dd>${job.limitKbps === 0 ? '0（已暂停）' : fmtRateLong(job.limitKbps)}</dd></div>
         <div><dt>实际速率</dt><dd>${fmtRateLong(agg.rateKbps)}</dd></div>
@@ -772,7 +815,15 @@ class SavesModal extends Component {
 
 function Help() {
   const groups = [...new Set(CLI_COMMANDS.map((c) => c.group))];
+  const guide = () => {
+    guideStart();
+    closeModal();
+  };
   return html`<${Shell} title="帮助" kicker="操作、规则与命令" size="lg" foot=${html`<${Button} onClick=${closeModal}>关闭<//>`}>
+    <p class="help-guide">
+      <span><b>不知道从哪下手？</b>打开新手引导：它会一步步告诉你现在该点哪里、为什么，也可以替你做其中一步。</span>
+      <${Button} kind="solid" icon="guide" onClick=${guide}>${S.guide.on ? '从头再看一遍引导' : '打开引导'}<//>
+    </p>
     <div class="brief-cols">
       <section>
         <h3>操作</h3>

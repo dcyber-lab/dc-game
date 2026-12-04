@@ -369,6 +369,10 @@ svg :focus-visible {
   grid-template-columns: minmax(0, 1fr);
 }
 
+.app.has-guide {
+  grid-template-rows: auto auto minmax(0, 1fr) auto auto;
+}
+
 .main {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 348px;
@@ -624,9 +628,14 @@ svg :focus-visible {
   flex: none;
 }
 
+.top-actions .btn.is-on {
+  background: var(--panel-3);
+  border-color: var(--ink-2);
+}
+
 .notice {
   position: absolute;
-  top: 66px;
+  top: calc(66px + var(--guide-h, 0px));
   left: 50%;
   transform: translateX(-50%);
   z-index: 40;
@@ -644,6 +653,279 @@ svg :focus-visible {
 
 .notice > .icon {
   color: var(--warn);
+}
+
+/* —— 新手引导 —— */
+
+/* 引导条：顶栏下面的一行。左边是第几步，中间是这一步要做什么，右边是可以让引导代劳的按钮。
+   它和界面其余部分一样只用中性色；靠左侧的一道亮边和“引导”标签认出来。 */
+.guide {
+  display: flex;
+  align-items: center;
+  gap: 8px 16px;
+  padding: 9px 14px 10px 11px;
+  border-left: 3px solid var(--ink);
+  border-bottom: 1px solid var(--line-2);
+  background: var(--panel-2);
+}
+
+.guide-step {
+  display: grid;
+  grid-template-columns: auto auto;
+  align-items: center;
+  gap: 6px 7px;
+  flex: none;
+}
+
+.guide-badge {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  height: 18px;
+  padding: 0 7px;
+  border-radius: 4px;
+  background: var(--ink);
+  color: var(--on-ink);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  white-space: nowrap;
+}
+
+.guide-count {
+  font: 500 12px var(--mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+
+.guide-dots {
+  grid-column: 1 / -1;
+  display: flex;
+  gap: 3px;
+}
+
+.guide-dots i {
+  width: 7px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--line-2);
+}
+
+.guide-dots i.is-done {
+  background: var(--ink-3);
+}
+
+.guide-dots i.is-now {
+  width: 16px;
+  background: var(--ink);
+}
+
+.guide-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.guide-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+}
+
+.guide-head h2 {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.guide-items {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 6px;
+}
+
+.guide-items li {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 20px;
+  padding: 0 8px 0 3px;
+  border: 1px solid var(--line-2);
+  border-radius: 999px;
+  font-size: 11.5px;
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+
+.guide-items li > i,
+.guide-items li > .icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--panel-3);
+  font: 500 10px/1 var(--mono);
+  font-style: normal;
+  color: var(--ink-2);
+}
+
+.guide-items li.is-done {
+  border-color: var(--line);
+  color: var(--ink-3);
+}
+
+.guide-items li.is-done > .icon {
+  padding: 2px;
+  background: rgba(10, 172, 35, 0.14);
+  color: var(--good-ink);
+}
+
+.guide-items li.is-now {
+  border-color: var(--ink);
+  color: var(--ink);
+}
+
+.guide-items li.is-now > i {
+  background: var(--ink);
+  color: var(--on-ink);
+}
+
+.guide-hint {
+  max-width: 108ch;
+  margin-top: 3px;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--ink);
+  text-wrap: pretty;
+}
+
+.guide-away {
+  margin-left: 4px;
+  font-weight: 600;
+}
+
+.guide-warn {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  max-width: 108ch;
+  margin-top: 6px;
+  padding: 5px 8px 5px 9px;
+  border: 1px solid var(--warn);
+  border-radius: 7px;
+  background: rgba(251, 179, 21, 0.07);
+  font-size: 12.5px;
+}
+
+.guide-warn > .icon {
+  color: var(--warn);
+}
+
+.guide-warn > span {
+  flex: 1;
+  min-width: 220px;
+}
+
+.guide-acts {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+  flex: none;
+  max-width: 44%;
+}
+
+/* 对话框里的提示：和引导条是同一个声音 */
+.guide-tip {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin-bottom: 14px;
+  padding: 9px 12px 10px 10px;
+  border: 1px solid var(--line-2);
+  border-left: 3px solid var(--ink);
+  border-radius: 8px;
+  background: var(--panel-2);
+}
+
+.guide-tip .guide-badge {
+  margin-top: 1px;
+}
+
+.guide-tip p {
+  flex: 1;
+  min-width: 0;
+  font-size: 13px;
+  line-height: 1.55;
+  text-wrap: pretty;
+}
+
+.guide-tip .btn {
+  flex: none;
+}
+
+.help-guide {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  margin-bottom: 16px;
+  padding: 10px 12px 10px 14px;
+  border: 1px solid var(--line-2);
+  border-radius: 8px;
+  background: var(--panel-2);
+  font-size: 12.5px;
+  color: var(--ink-2);
+}
+
+.help-guide > span {
+  flex: 1;
+  min-width: 240px;
+}
+
+.help-guide b {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+/* “现在点这里”：一圈亮边，外加一道向外散开的光环。只描边、不改底色，
+   所以不会和按钮自己的状态（选中、禁用、主按钮）混在一起。 */
+.is-guide-on {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+  animation: guide-ring 1.6s ease-out infinite;
+}
+
+.link-btn.is-guide-on {
+  border-radius: 3px;
+  outline-offset: 3px;
+}
+
+/* 视图切换栏贴着画面的左上角，向外描边会被裁掉：改成向内 */
+.view-tabs.is-guide-on {
+  outline-offset: -3px;
+  border-radius: 9px;
+}
+
+@keyframes guide-ring {
+  0% { box-shadow: 0 0 0 2px rgba(232, 238, 244, 0.5); }
+  70%, 100% { box-shadow: 0 0 0 11px rgba(232, 238, 244, 0); }
+}
+
+/* “指给我看”：闪几下，把视线带过来 */
+.is-guide-flash {
+  animation: guide-flash 0.45s ease-in-out 4;
+}
+
+@keyframes guide-flash {
+  50% {
+    outline-width: 4px;
+    box-shadow: 0 0 0 9px rgba(232, 238, 244, 0.32);
+  }
 }
 
 /* —— 主视图 —— */
@@ -2047,6 +2329,7 @@ svg :focus-visible {
 .tab {
   display: inline-flex;
   align-items: center;
+  flex: none;
   gap: 6px;
   height: 32px;
   padding: 0 11px;
@@ -2055,6 +2338,7 @@ svg :focus-visible {
   background: transparent;
   color: var(--ink-2);
   font-size: 12.5px;
+  white-space: nowrap;
 }
 
 .tab:hover {
@@ -2509,7 +2793,7 @@ svg :focus-visible {
 /* 提示条停在主视图的右上角：那里通常是空的，不挡右侧的规划按钮 */
 .toasts {
   position: fixed;
-  top: 106px;
+  top: calc(106px + var(--guide-h, 0px));
   right: 362px;
   z-index: 60;
   display: flex;
@@ -3870,7 +4154,12 @@ textarea.input {
   }
 
   .toasts {
-    top: 92px;
+    top: calc(92px + var(--guide-h, 0px));
+  }
+
+  .guide {
+    padding-top: 6px;
+    padding-bottom: 7px;
   }
 }
 
@@ -3890,11 +4179,27 @@ textarea.input {
   }
 
   .notice {
-    top: 112px;
+    top: calc(112px + var(--guide-h, 0px));
   }
 
   .toasts {
-    top: 150px;
+    top: calc(150px + var(--guide-h, 0px));
+  }
+
+  /* 引导条：按钮换到说明文字下面一行 */
+  .guide {
+    flex-wrap: wrap;
+  }
+
+  .guide-main {
+    flex-basis: 0;
+    min-width: 60%;
+  }
+
+  .guide-acts {
+    flex-basis: 100%;
+    max-width: none;
+    justify-content: flex-start;
   }
 }
 
@@ -3978,11 +4283,64 @@ textarea.input {
     top: 70px;
     right: 14px;
   }
+
+  /* 标签放不下时横向滚动，不把字挤成竖排 */
+  .tabs {
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  /* 页面改成上下滚动之后，引导条跟着视口走：要点的东西可能在很下面 */
+  .guide {
+    position: sticky;
+    top: 0;
+    z-index: 30;
+    box-shadow: 0 8px 20px rgba(0, 0, 0, 0.45);
+  }
+
+  /* 提示条挪到视口底部，不压住引导条 */
+  .app.has-guide:not(.has-modal) .toasts {
+    top: auto;
+    bottom: 14px;
+  }
+
+  .guide-tip {
+    flex-wrap: wrap;
+  }
+
+  .guide-tip p {
+    flex-basis: 70%;
+  }
+}
+
+@media (max-width: 560px) {
+  .guide {
+    padding: 7px 10px 8px 8px;
+  }
+
+  .guide-step {
+    display: flex;
+    flex-basis: 100%;
+  }
+
+  .guide-dots {
+    margin-left: auto;
+  }
+
+  .guide-main {
+    min-width: 100%;
+  }
+
+  .guide-hint {
+    font-size: 12.5px;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .flow,
-  .toast {
+  .toast,
+  .is-guide-on,
+  .is-guide-flash {
     animation: none;
   }
 }

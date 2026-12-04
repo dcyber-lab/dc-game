@@ -9,7 +9,8 @@ import { Game } from '../sim/game.js';
 import { firstNight } from '../levels/first-night.js';
 import { fmtT } from '../sim/format.js';
 import { runCli } from '../cli/cli.js';
-import { DRAFT_PRIORITY, draftText } from './plan.js';
+import { DRAFT_PRIORITY, draftText, insertDraft } from './plan.js';
+import { guideState, guideGuards, guidePause } from './guide-steps.js';
 import * as persist from './persist.js';
 
 export const level = firstNight;
@@ -60,12 +61,24 @@ export const S = {
   reviewShown: false,
   logSeen: 0,
   briefed: false,
+
+  // 新手引导。当前该做哪一步不存在这里：每次都由 guideNow() 从世界状态推出来。
+  guide: {
+    on: false,
+    known: false, // 玩家已经用过或拒绝过引导：简报里不再主推
+    seen: {}, // 点过“知道了”的说明步骤
+    skipped: {}, // 这一局里跳过的步骤
+    fired: {}, // 这一局里已经拦过的时刻
+    last: null, // 上一次看到的步骤，用来判断要不要停表
+    flash: null, // “指给我看”正在闪的目标
+  },
 };
 
 // —— 订阅 ——
 
 const listeners = new Set();
 let scheduled = false;
+let guideCache = null; // 见 guideNow()：任何状态变化都会让它失效
 
 export function subscribe(fn) {
   listeners.add(fn);
@@ -73,6 +86,7 @@ export function subscribe(fn) {
 }
 
 export function notify() {
+  guideCache = null;
   if (scheduled) return;
   scheduled = true;
   requestAnimationFrame(() => {
@@ -90,7 +104,7 @@ function refreshForecast() {
   if (S.forecast && S.forecast.rev === S.snap.rev && S.forecast.gameId === S.gameId) return;
   // 已提交的作业什么时候开始、什么时候结束：让内核在副本上跑一遍，而不是在界面里重写排程规则
   const p = S.game.preview({});
-  S.forecast = { rev: S.snap.rev, gameId: S.gameId, jobs: p.final.jobs };
+  S.forecast = { rev: S.snap.rev, gameId: S.gameId, jobs: p.final.jobs, final: p.final };
 }
 
 function refreshPlan(force) {
@@ -108,6 +122,7 @@ function refreshPlan(force) {
     results: p.commands.map((c) => c.result),
     after: p.afterCommands, // 提交后那一刻的世界：机位、端口、预算的预留情况
     jobs: p.final.jobs, // 草案里的作业预计何时进行
+    final: p.final, // 草案和已提交的队列一起推演到结束的世界
   };
 }
 
@@ -116,7 +131,9 @@ export function sync(force = false) {
   S.snap = S.game.getSnapshot();
   refreshForecast();
   refreshPlan(force);
+  const events = S.snap.log.slice(S.logSeen);
   noteNewEvents();
+  guideWatch(events);
   if (S.snap.settled && !S.reviewShown) {
     S.reviewShown = true;
     S.speed = 0;
@@ -141,9 +158,10 @@ function noteNewEvents() {
 
 // —— 提示 ——
 
-export function toast(text, tone = 'info') {
+/** @param {string} [slot] 同一个 slot 的提示只留最新的一条（引导连着说几句话时不叠成一摞） */
+export function toast(text, tone = 'info', slot = null) {
   const id = ++S.toastSeq;
-  S.toasts = [...S.toasts.slice(-2), { id, text, tone }];
+  S.toasts = [...S.toasts.filter((t) => !slot || t.slot !== slot).slice(-2), { id, text, tone, slot }];
   setTimeout(() => {
     S.toasts = S.toasts.filter((t) => t.id !== id);
     notify();
@@ -160,7 +178,12 @@ export function dismissToast(id) {
 
 export function setSpeed(n) {
   if (S.snap.settled) n = 0;
-  if (n && !S.speed) lastTickAt = null;
+  if (n && !S.speed) {
+    lastTickAt = null;
+    // 引导只对时钟走起来之后发生的变化停表；停着的时候做了什么不算
+    guideCache = null;
+    S.guide.last = guideNow()?.key ?? null;
+  }
   S.speed = n;
   if (n) S.resumeSpeed = n;
   S.autoPaused = false;
@@ -182,7 +205,12 @@ function captureCheckpoint(cp) {
 }
 
 function advanceGame(targetMs) {
-  const target = Math.min(targetMs, level.durationMs);
+  let target = Math.min(targetMs, level.durationMs);
+  // 引导开着时，在“过了就来不及”的时刻之前停一下（每局每个时刻只拦一次）
+  const guard = S.guide.on
+    ? guideGuards(level, S.game.state).filter((g) => !S.guide.fired[g.id] && target >= g.atMs).sort((a, b) => a.atMs - b.atMs)[0]
+    : null;
+  if (guard) target = Math.max(S.game.timeMs, guard.atMs);
   for (const cp of level.checkpoints) {
     if (S.game.timeMs < cp.atMs && target >= cp.atMs) {
       S.game.advanceTo(cp.atMs);
@@ -190,6 +218,11 @@ function advanceGame(targetMs) {
     }
   }
   S.game.advanceTo(target);
+  if (guard) {
+    S.guide.fired = { ...S.guide.fired, [guard.id]: true };
+    S.speed = 0;
+    toast(`引导：${guard.text}`, 'warn', 'guide');
+  }
 }
 
 /** 暂停并跳到下一个事件（作业完成、定时命令、期限等）。 */
@@ -226,8 +259,8 @@ export function tick(nowMs) {
   carry -= steps * step;
   const logBefore = S.game.state.log.length;
   advanceGame(S.game.timeMs + steps * step);
-  // 画面每秒刷新十来次就够了；有新事件或结算时立即刷新
-  if (nowMs - lastSyncAt >= 80 || S.game.settled || S.game.state.log.length !== logBefore) {
+  // 画面每秒刷新十来次就够了；有新事件、结算或被引导停表时立即刷新
+  if (nowMs - lastSyncAt >= 80 || S.game.settled || !S.speed || S.game.state.log.length !== logBefore) {
     lastSyncAt = nowMs;
     sync();
   }
@@ -279,8 +312,14 @@ export function openModal(modal) {
 
 export function closeModal() {
   const resume = S.modalResume;
+  const closing = S.modal;
   S.modal = null;
   S.modalResume = 0;
+  if (closing?.type === 'brief') {
+    S.briefed = true;
+    // 第一次来的玩家，不管怎么关掉简报都先跟着引导走；明确说了不要的除外（guideDecline）
+    if (!S.guide.known) guideStart();
+  }
   if (resume && !S.snap.settled) setSpeed(resume);
   else notify();
 }
@@ -294,46 +333,6 @@ export function dispatch(cmd) {
   autosave();
   if (!result.ok) toast(`已拒绝：${result.message}`, 'bad');
   return result;
-}
-
-/** 同一件事在草案里只保留一条：再次规划时替换原来的条目。 */
-function uniqueKey(cmd) {
-  switch (cmd.type) {
-    case 'PlaceServers': return 'place';
-    case 'ApplyNetworkConfig': return `net:${cmd.zoneId}`;
-    case 'RunValidation': return `validate:${cmd.workloadId}`;
-    case 'ScheduleMaintenance': return `maint:${cmd.deviceId}`;
-    case 'AddLink': return `link:${cmd.a}:${cmd.b}`;
-    case 'SetBackupRate': return `rate:${cmd.executeAtMs ?? 'now'}`;
-    case 'SetInterface': return `if:${cmd.deviceId}:${cmd.portId}:${cmd.executeAtMs ?? 'now'}`;
-    default: return `${cmd.type}:${JSON.stringify(cmd)}`;
-  }
-}
-
-const whenOf = (cmd) => cmd.executeAtMs ?? cmd.startAtMs ?? -1;
-
-/** 把一条命令放进草案列表，返回新列表和它的位置（纯函数）。 */
-function insertDraft(list, cmd, id) {
-  const key = uniqueKey(cmd);
-  const existing = list.findIndex((d) => uniqueKey(d.cmd) === key);
-  if (existing >= 0) {
-    const next = list.slice();
-    next[existing] = { id: list[existing].id, cmd };
-    return { list: next, index: existing };
-  }
-  const pri = DRAFT_PRIORITY[cmd.type] ?? 9;
-  let index = list.length;
-  for (let i = 0; i < list.length; i++) {
-    const other = list[i].cmd;
-    const otherPri = DRAFT_PRIORITY[other.type] ?? 9;
-    if (otherPri > pri || (otherPri === pri && pri === 5 && whenOf(other) > whenOf(cmd))) {
-      index = i;
-      break;
-    }
-  }
-  const next = list.slice();
-  next.splice(index, 0, { id, cmd });
-  return { list: next, index };
 }
 
 /** 加入或更新一条草案。 */
@@ -433,6 +432,132 @@ export function previewStale() {
   return !p || p.gameId !== S.gameId || p.version !== S.snap.version || p.key !== draftKey();
 }
 
+// —— 新手引导 ——
+
+const GUIDE_PREF = 'dc-game:guide';
+
+/** 那次预演推演的世界里，有没有本关要求的那次维护（玩家是不是已经看过“维护期间会怎样”）。 */
+function previewHasMaintenance(p) {
+  const deviceId = level.objectives.maintenance.deviceId;
+  return Object.values(p.result.final.jobs).some((j) => j.kind === 'maintenance' && j.data.deviceId === deviceId && j.state !== 'cancelled');
+}
+
+/**
+ * 引导现在指向哪一步（见 guide-steps.js）。引导关着时返回 null。
+ * 结果在两次 notify() 之间复用：一轮重绘里各处问到的是同一个答案。
+ */
+export function guideNow() {
+  if (!S.guide.on || !S.snap) return null;
+  if (!guideCache) {
+    guideCache = guideState({
+      level,
+      snap: S.snap,
+      world: S.plan?.after ?? S.snap,
+      draft: S.draft.map((d) => d.cmd),
+      results: S.plan?.results ?? [],
+      predicted: S.plan?.final ?? S.forecast?.final ?? null,
+      preview: S.preview && S.preview.gameId === S.gameId
+        ? { fresh: !previewStale(), maintenance: previewHasMaintenance(S.preview) }
+        : null,
+      seen: S.guide.seen,
+      skipped: S.guide.skipped,
+      hasCheckpoint: Boolean(S.checkpoints['pre-maint']),
+      running: S.speed > 0,
+    });
+  }
+  return guideCache;
+}
+
+/** 时钟在走的时候，替玩家在该动手的地方停下来。 */
+function guideWatch(events) {
+  if (!S.guide.on) return;
+  guideCache = null;
+  const g = guideNow();
+  const pause = S.speed && !S.snap.settled ? guidePause(S.guide.last, g, events) : null;
+  S.guide.last = g.key;
+  if (pause) {
+    S.speed = 0;
+    toast(`引导：${pause.text}`, pause.reason === 'trouble' ? 'warn' : 'info', 'guide');
+  }
+}
+
+/** 引导正指着的界面元素要加的 class；对话框打开时主界面上不指。 */
+export function guideClass(id) {
+  if (!S.guide.on || S.modal) return '';
+  if (guideNow()?.target !== id) return '';
+  return S.guide.flash === id ? 'is-guide-on is-guide-flash' : 'is-guide-on';
+}
+
+function loadGuidePref() {
+  try {
+    const pref = JSON.parse(localStorage.getItem(GUIDE_PREF) ?? 'null');
+    return pref && typeof pref === 'object' ? pref : null;
+  } catch {
+    return null; // 存储不可用：每次打开都当作第一次来
+  }
+}
+
+function saveGuidePref() {
+  try {
+    localStorage.setItem(GUIDE_PREF, JSON.stringify({ on: S.guide.on, seen: S.guide.seen }));
+  } catch {
+    // 记不住也不影响这一次
+  }
+}
+
+const flags = (v) => (v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).slice(0, 20).map((k) => [k, true])) : {});
+
+function restoreGuide(pref, extra = {}) {
+  if (!pref) return;
+  S.guide = { ...S.guide, on: Boolean(pref.on), known: true, seen: flags(pref.seen), skipped: flags(extra.skipped), last: null };
+}
+
+export function guideStart() {
+  S.guide = { on: true, known: true, seen: {}, skipped: {}, fired: {}, last: null, flash: null };
+  guideCache = null;
+  S.guide.last = guideNow()?.key ?? null;
+  saveGuidePref();
+  notify();
+}
+
+export function guideStop() {
+  S.guide = { ...S.guide, on: false, known: true, flash: null };
+  saveGuidePref();
+  toast('引导已关闭。想再看的时候，点顶栏的“引导”。', 'info');
+}
+
+/** 第一次来但明确不要引导。 */
+export function guideDecline() {
+  S.guide = { ...S.guide, on: false, known: true };
+  saveGuidePref();
+  notify();
+}
+
+/** 说明步骤点了“知道了”。 */
+export function guideAck(id) {
+  S.guide.seen = { ...S.guide.seen, [id]: true };
+  saveGuidePref();
+  notify();
+}
+
+export function guideSkip(id) {
+  S.guide.skipped = { ...S.guide.skipped, [id]: true };
+  notify();
+}
+
+let flashTimer = 0;
+
+/** “指给我看”：让目标闪一下。 */
+export function guideFlash(id) {
+  S.guide.flash = id;
+  clearTimeout(flashTimer);
+  flashTimer = setTimeout(() => {
+    S.guide.flash = null;
+    notify();
+  }, 1800);
+  notify();
+}
+
 /** 故障依赖分析：假设一些设备失效。 */
 export function runWhatIf(key, deviceIds) {
   S.whatIf = { key, rev: S.snap.rev, ids: deviceIds, affected: S.game.whatIfFailed(deviceIds) };
@@ -479,7 +604,9 @@ function installGame(game, opts = {}) {
   S.reviewShown = false;
   S.logSeen = game.state.log.length;
   S.checkpoints = opts.checkpoints ?? {};
+  S.guide = { ...S.guide, skipped: {}, fired: {}, last: null, flash: null }; // 换了一局：跳过的步骤和拦过的时刻重新算
   if (S.sel && S.sel.kind === 'job') S.sel = null;
+  S.toasts = []; // 上一个世界留下的提示不再作数
   carry = 0;
   lastTickAt = null;
   sync(true);
@@ -635,16 +762,18 @@ export async function boot(hotData) {
       if (TAB_IDS.includes(ui.tab)) S.tab = ui.tab;
       S.sel = validSel(S.snap, ui.sel);
       S.briefed = Boolean(ui.briefed);
+      restoreGuide(ui.guide && typeof ui.guide === 'object' ? ui.guide : loadGuidePref(), ui.guide ?? {});
       if (!S.snap.settled) S.modal = null; // 已结算的一局接着显示结算报告
-      notify();
+      sync(true);
       return;
     } catch {
       // 版本不兼容时从头开始
     }
   }
+  restoreGuide(loadGuidePref());
   const auto = S.saves.find((s) => s.id === 'autosave');
   S.modal = { type: 'brief', resume: auto && auto.timeMs > 0 && !auto.settled ? auto : null };
-  notify();
+  sync(true);
 }
 
 /** 页面热更新时要保留的状态。 */
@@ -654,6 +783,9 @@ export function hotState() {
     save: S.game.serialize(),
     draft: S.draft.map((d) => d.cmd),
     runId: S.runId,
-    ui: { view: S.view, tab: S.tab, sel: S.sel, briefed: S.briefed },
+    ui: {
+      view: S.view, tab: S.tab, sel: S.sel, briefed: S.briefed,
+      guide: { on: S.guide.on, seen: S.guide.seen, skipped: S.guide.skipped },
+    },
   };
 }

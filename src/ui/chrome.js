@@ -2,7 +2,7 @@
 
 import { html, cx } from './h.js';
 import {
-  S, level, SPEEDS, setSpeed, stepNext, select, openModal, dismissToast,
+  S, level, SPEEDS, setSpeed, stepNext, select, openModal, dismissToast, guideClass, guideStart, guideStop,
 } from './store.js';
 import { Icon } from './kit.js';
 import { fmtT, fmtDuration, fmtRate } from '../sim/format.js';
@@ -116,7 +116,7 @@ export function TopBar() {
       <span class="clock-now">${fmtT(snap.timeMs)}</span>
       <span class="clock-end">/ ${fmtT(level.durationMs)}${snap.settled ? ' · 已结算' : !S.speed ? ' · 暂停' : ''}</span>
     </div>
-    <div class="speed" role="group" aria-label="时钟控制">
+    <div class=${cx('speed', guideClass('clock'))} role="group" aria-label="时钟控制" data-guide="clock">
       <button type="button" class=${cx('speed-btn', !S.speed && 'is-on')} aria-pressed=${!S.speed}
         onClick=${() => setSpeed(0)} title="暂停（空格键）"><${Icon} name="pause" /></button>
       ${SPEEDS.map((n) => html`<button type="button" key=${n} class=${cx('speed-btn', S.speed === n && 'is-on')}
@@ -126,7 +126,7 @@ export function TopBar() {
         title="暂停并跳到下一个事件（N 键）"><${Icon} name="next" /><span>下一事件</span></button>
     </div>
     <${Budget} snap=${snap} />
-    <div class="goals" role="list">
+    <div class=${cx('goals', guideClass('goals'))} role="list" data-guide="goals">
       ${goals.map((g) => html`<button type="button" role="listitem" key=${g.id}
         class=${cx('goal', `tone-${g.tone}`, g.hold && 'is-hold', S.sel?.kind === 'objective' && S.sel.id === g.id && 'is-on')}
         onClick=${() => select('objective', g.id)} title=${`${g.label}：${g.text}`}>
@@ -136,8 +136,12 @@ export function TopBar() {
       </button>`)}
     </div>
     <div class="top-actions">
-      ${snap.settled && html`<button type="button" class="btn btn-primary btn-sm" onClick=${() => openModal({ type: 'review' })}
-        title="查看结算与复盘"><${Icon} name="flag" /><span>复盘</span></button>`}
+      ${snap.settled && html`<button type="button" class=${cx('btn btn-primary btn-sm', guideClass('review'))} data-guide="review"
+        onClick=${() => openModal({ type: 'review' })} title="查看结算与复盘"><${Icon} name="flag" /><span>复盘</span></button>`}
+      <button type="button" class=${cx('btn btn-ghost btn-sm', S.guide.on && 'is-on')} aria-pressed=${S.guide.on}
+        onClick=${() => (S.guide.on ? guideStop() : guideStart())}
+        title=${S.guide.on ? '关闭新手引导' : '打开新手引导：一步步告诉你现在该做什么'}>
+        <${Icon} name="guide" /><span>引导</span></button>
       <button type="button" class="btn btn-ghost btn-sm" onClick=${() => openModal({ type: 'brief' })} title="任务简报">
         <${Icon} name="doc" /><span>简报</span></button>
       <button type="button" class="btn btn-ghost btn-sm" onClick=${() => openModal({ type: 'saves' })} title="存档与读档">
