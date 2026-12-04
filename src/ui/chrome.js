@@ -249,8 +249,8 @@ export function Timeline() {
         <div class="tl-track">
           <span class="tl-window" style=${{ left: pos(o.maintenance.windowStartMs), width: width(o.maintenance.windowStartMs, o.maintenance.windowEndMs) }}
             title=${`约定的维护窗口 ${fmtT(o.maintenance.windowStartMs)}–${fmtT(o.maintenance.windowEndMs)}`}>维护窗口</span>
-          <span class="tl-flag" style=${{ left: pos(o.delivery.deadlineMs) }} title=${`新客户交付期限 ${fmtT(o.delivery.deadlineMs)}`}>
-            <${Icon} name="flag" size=${11} />交付期限</span>
+          <span class="tl-flag is-end" style=${{ left: pos(o.delivery.deadlineMs) }} title=${`新客户交付期限 ${fmtT(o.delivery.deadlineMs)}`}>
+            交付期限<${Icon} name="flag" size=${11} /></span>
           <span class="tl-flag is-end" style=${{ left: pos(o.backup.deadlineMs) }} title=${`备份期限 ${fmtT(o.backup.deadlineMs)}`}>
             备份期限<${Icon} name="flag" size=${11} /></span>
           ${impacts.map((it, i) => html`<span key=${i} class="tl-impact" style=${{ left: pos(it.t0), width: width(it.t0, it.t1) }}
