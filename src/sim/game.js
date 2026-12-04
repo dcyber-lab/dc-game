@@ -174,7 +174,8 @@ export class Game {
     if (!this._snapshot) {
       const net = this.net();
       const snap = clone(this.state);
-      snap.net = net;
+      // snap.net 同时包含网络配置（分区、网段、服务、规则）和求解结果（流、链路、业务、路由表）
+      snap.net = { ...snap.net, ...net };
       snap.version = this._version;
       snap.nextEventMs = this.nextEventTimeMs();
       snap.perf = this.state.settled ? this.state.settled.perf : computePerf(this.state, this.level);
