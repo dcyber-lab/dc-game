@@ -5,10 +5,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { parseCidr, cidrOverlaps } from '../src/sim/ip.js';
 import {
-  DRAFT_PRIORITY, autoSubnets, checkAccessPlan, draftText, insertDraft, leavesWithServers,
+  DRAFT_PRIORITY, autoSubnets, checkAccessPlan, draftText, insertDraft, leavesWithServers, queueHasContent,
 } from '../src/ui/plan.js';
 import {
-  level, newGame, T, must, place, STANDARD_POLICIES, ALL_C,
+  level, newGame, T, must, place, backupRate, STANDARD_POLICIES, ALL_C,
 } from './helpers.js';
 
 const MIXED = ['rack-b', 'rack-b', 'rack-c', 'rack-c'];
@@ -261,4 +261,29 @@ test('草案的排列：同一件事只留一条，其余按施工 → 配置 �
   // 同一时刻的限速也只留一条；不同时刻的各算各的
   assert.equal(insertDraft(list, rate(15, T(20)), 100).list.length, list.length);
   assert.equal(insertDraft(list, rate(15, T(25)), 100).list.length, list.length + 1);
+});
+
+test('底部面板有没有东西可看：开局没有；有草案、定时命令或作业（做完的也算）之后才有', () => {
+  // 开局只有一直在跑的备份，它不算队列里的作业：面板里只有说明文字，界面会先把它收起来
+  const fresh = newGame();
+  assert.equal(queueHasContent(fresh.getSnapshot(), []), false);
+
+  // 草案里有东西：有
+  const draft = [{ id: 1, cmd: { type: 'RunValidation', workloadId: 'wl-new' } }];
+  assert.equal(queueHasContent(fresh.getSnapshot(), draft), true);
+
+  // 只提交了一条定时限速：有（它列在“已提交”里）
+  const timed = newGame();
+  backupRate(timed, 10, T(20));
+  assert.equal(timed.getSnapshot().timed.length, 1);
+  assert.equal(queueHasContent(timed.getSnapshot(), []), true);
+
+  // 提交了放置：有作业；全部做完以后仍然算有，面板不会在作业结束的那一刻自己合上
+  const game = newGame();
+  place(game, ALL_C);
+  assert.equal(queueHasContent(game.getSnapshot(), []), true);
+  game.advanceTo(T(8));
+  const done = game.getSnapshot();
+  assert.ok(Object.values(done.jobs).filter((j) => j.kind !== 'backup').every((j) => j.state === 'done'));
+  assert.equal(queueHasContent(done, []), true);
 });

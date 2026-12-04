@@ -525,14 +525,14 @@ svg :focus-visible {
 .goals {
   flex: 1;
   min-width: 0;
-  display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  display: flex;
   gap: 6px;
 }
 
 .goal {
   position: relative;
   display: flex;
+  flex: 1 1 0;
   align-items: center;
   gap: 7px;
   min-width: 0;
@@ -620,6 +620,33 @@ svg :focus-visible {
   bottom: 0;
   height: 2px;
   background: var(--wl-backup);
+}
+
+/* 约束（受影响时间、访问隔离）在没有状况时只留一个小标签：要办的三件事才是主角。
+   一旦有话要说（受影响、失败、结算），它就变回和目标一样的整块。 */
+.goal.is-quiet {
+  flex: 0 1 auto;
+  gap: 5px;
+  padding: 0 8px 0 6px;
+  border-color: transparent;
+  background: transparent;
+}
+
+.goal.is-quiet:hover,
+.goal.is-quiet.is-on {
+  border-color: var(--line-2);
+  background: var(--panel-2);
+}
+
+.goal.is-quiet .goal-icon {
+  width: 16px;
+  height: 16px;
+  border-color: transparent;
+  color: var(--ink-3);
+}
+
+.goal.is-quiet .goal-label {
+  color: var(--ink-3);
 }
 
 .top-actions {
@@ -1806,10 +1833,88 @@ svg :focus-visible {
   margin: 10px 0;
 }
 
+.d-group + .d-group {
+  margin-top: 12px;
+}
+
+.d-group > h4 {
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--ink-2);
+}
+
+.d-group > .d-actions {
+  margin: 6px 0 0;
+}
+
 .d-note {
   margin: 8px 0;
   font-size: 12px;
   color: var(--ink-2);
+}
+
+/* —— 可展开的小节：平时只露一行标题 —— */
+
+.fold > summary {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  list-style: none;
+  cursor: pointer;
+  user-select: none;
+}
+
+.fold > summary::-webkit-details-marker {
+  display: none;
+}
+
+.fold > summary > .icon {
+  flex: none;
+  align-self: center;
+  color: var(--ink-3);
+  transition: transform 0.12s ease;
+}
+
+.fold[open] > summary > .icon {
+  transform: rotate(90deg);
+}
+
+.fold > summary:hover > .icon,
+.fold > summary:hover > .fold-title {
+  color: var(--ink);
+}
+
+.fold > summary > small {
+  min-width: 0;
+  font-weight: 400;
+  color: var(--ink-3);
+}
+
+.fold > summary:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 3px;
+  border-radius: 4px;
+}
+
+.d-fold {
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+
+.d-fold > summary {
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.d-fold > summary > small {
+  margin-left: auto;
+  font-size: 11.5px;
+  text-align: right;
+}
+
+.d-fold > .fold-body {
+  margin-top: 8px;
 }
 
 .d-note.is-warn {
@@ -3466,13 +3571,15 @@ textarea.input {
   gap: 22px;
 }
 
-.brief-cols h3 {
+.brief-cols h3,
+.brief-rules h3 {
   margin-bottom: 6px;
   font-size: 12.5px;
   font-weight: 600;
 }
 
-.brief-cols ul {
+.brief-cols ul,
+.brief-rules ul {
   display: grid;
   gap: 5px;
   padding-left: 16px;
@@ -3486,8 +3593,34 @@ textarea.input {
   font-weight: 500;
 }
 
-.brief-cols li::marker {
+.brief-cols li::marker,
+.brief-rules li::marker {
   color: var(--ink-3);
+}
+
+.brief-more {
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+
+.brief-more > summary {
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.brief-more > summary > small {
+  font-size: 12px;
+}
+
+.brief-more > .fold-body {
+  margin-top: 10px;
+}
+
+.brief-bg {
+  margin-bottom: 12px;
+  font-size: 12.5px;
+  color: var(--ink-2);
 }
 
 .brief-model {
@@ -3602,6 +3735,33 @@ textarea.input {
   font-size: 12px;
   font-weight: 400;
   color: var(--ink-3);
+}
+
+/* 报告的第一屏只放结论和逐项条件；其余小节收成一行，一行一行排下去 */
+.r-fold {
+  border-top: 1px solid var(--line);
+}
+
+.r-fold:last-child {
+  border-bottom: 1px solid var(--line);
+}
+
+.r-sec + .r-fold {
+  margin-top: 4px;
+}
+
+.r-fold > summary {
+  padding: 11px 2px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.r-fold > summary > small {
+  font-size: 12px;
+}
+
+.r-fold > .fold-body {
+  padding: 2px 0 20px;
 }
 
 .r-table {
@@ -4233,7 +4393,15 @@ textarea.input {
   }
 
   .goals {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    flex-wrap: wrap;
+  }
+
+  .goal {
+    flex: 1 1 calc(50% - 6px);
+  }
+
+  .goal.is-quiet {
+    flex: 0 1 auto;
   }
 
   .legend {
@@ -4342,5 +4510,9 @@ textarea.input {
   .is-guide-on,
   .is-guide-flash {
     animation: none;
+  }
+
+  .fold > summary > .icon {
+    transition: none;
   }
 }

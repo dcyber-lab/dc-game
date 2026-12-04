@@ -109,6 +109,9 @@ function Rack({ rack, x, geo, snap, plan, sel }) {
 function RoomBar({ snap, plan }) {
   const stock = Object.values(snap.devices).filter((d) => d.state === 'stock');
   const planned = stock.filter((d) => plan && plan.after.devices[d.id].state !== 'stock');
+  // 虚线和斜纹怎么读，只在画面上真有草案或施工中的设备时才说
+  const hatched = planned.length > 0 || Object.values(snap.devices).some((d) => d.state === 'maintenance' ||
+    (d.owner && d.state !== 'stock' && d.state !== 'running'));
   return html`<div class="legend">
     <span class="legend-title">库存</span>
     ${stock.length === 0 && html`<span class="legend-note">新服务器已全部领用</span>`}
@@ -116,7 +119,7 @@ function RoomBar({ snap, plan }) {
       ${shortDev(d)}${planned.includes(d) ? ' · 草案' : ''}</span>`)}
     ${stock.length > 0 && html`<button type="button" class="btn btn-ghost btn-sm" onClick=${() => openModal({ type: 'place' })}>
       <${Icon} name="edit" /><span>规划放置</span></button>`}
-    <span class="legend-note">虚线 = 草案，尚未提交；斜纹 = 已提交，施工中</span>
+    ${hatched && html`<span class="legend-note">虚线 = 草案，尚未提交；斜纹 = 已提交，施工中</span>`}
   </div>`;
 }
 

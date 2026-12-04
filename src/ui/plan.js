@@ -61,6 +61,14 @@ export function insertDraft(list, cmd, id) {
   return { list: next, index };
 }
 
+/**
+ * 底部“变更”面板里有没有东西可看：草案、定时命令，或者备份以外的作业（包括已经做完的）。
+ * 都没有的时候面板里只剩说明文字，界面就先把它收起来，把地方让给场景。
+ */
+export function queueHasContent(world, draft) {
+  return draft.length > 0 || world.timed.length > 0 || Object.values(world.jobs).some((j) => j.kind !== 'backup');
+}
+
 const shortName = (world, id) => world.devices[id]?.name.replace('新客户服务器 ', 'N') ?? id;
 
 /** 草案条目的标题与补充说明。 */

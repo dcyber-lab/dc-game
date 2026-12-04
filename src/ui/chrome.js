@@ -11,7 +11,10 @@ import { JOB_STATE_NAME } from '../sim/log.js';
 
 const TONE_ICON = { good: 'check', bad: 'x', warn: 'warn', idle: 'clock' };
 
-/** 各项目标当前的一句话状态；short 是顶栏里放得下的说法。 */
+/**
+ * 各项目标当前的一句话状态；short 是顶栏里放得下的说法。
+ * 前三项是今晚要办的事；后两项是约束，quiet 表示“目前没什么可说的”，顶栏只留一个小标签，出了状况再展开。
+ */
 export function goalStates(snap) {
   const o = snap.objectives;
   const jobs = Object.values(snap.jobs);
@@ -74,6 +77,7 @@ export function goalStates(snap) {
           : '无影响',
     // 到目前为止成立，结算时才算数
     hold: im.status === 'ontrack' && !impacted && worst === 0,
+    quiet: im.status === 'ontrack' && !impacted && worst === 0,
   });
 
   const a = o.access;
@@ -84,6 +88,7 @@ export function goalStates(snap) {
       : a.status === 'pending' ? '交付时验证' : '访问关系成立',
     short: a.status === 'failed' ? '不符合要求' : a.status === 'pending' ? null : a.status === 'met' ? '已成立' : '目前成立',
     hold: a.status === 'ontrack',
+    quiet: a.status === 'pending' || a.status === 'ontrack',
   });
   return goals;
 }
@@ -128,10 +133,10 @@ export function TopBar() {
     <${Budget} snap=${snap} />
     <div class=${cx('goals', guideClass('goals'))} role="list" data-guide="goals">
       ${goals.map((g) => html`<button type="button" role="listitem" key=${g.id}
-        class=${cx('goal', `tone-${g.tone}`, g.hold && 'is-hold', S.sel?.kind === 'objective' && S.sel.id === g.id && 'is-on')}
+        class=${cx('goal', `tone-${g.tone}`, g.hold && 'is-hold', g.quiet && 'is-quiet', S.sel?.kind === 'objective' && S.sel.id === g.id && 'is-on')}
         onClick=${() => select('objective', g.id)} title=${`${g.label}：${g.text}`}>
         <span class="goal-icon"><${Icon} name=${g.hold ? 'check' : TONE_ICON[g.tone]} size=${13} /></span>
-        <span class="goal-body"><span class="goal-label">${g.label}</span><span class="goal-text">${g.short ?? g.text}</span></span>
+        <span class="goal-body"><span class="goal-label">${g.label}</span>${!g.quiet && html`<span class="goal-text">${g.short ?? g.text}</span>`}</span>
         ${g.progress !== null && g.progress !== undefined && html`<i class="goal-progress" style=${{ width: `${g.progress}%` }}></i>`}
       </button>`)}
     </div>
@@ -234,6 +239,7 @@ export function Timeline() {
       <span>${label}</span>
     </button>`;
   };
+  // 只画有内容的行：开局只有“期限”一行，排了施工、维护或限速之后对应的行才出现
   const row = (name, items, extra) => html`<div class="tl-row">
     <div class="tl-name">${name}</div>
     <div class="tl-track">${extra}${items.map(bar)}</div>
@@ -261,17 +267,17 @@ export function Timeline() {
             title=${`${snap.workloads[it.wlId].name}受影响 ${fmtT(it.t0)}–${fmtT(it.t1)}（实际 ${it.ratioPct}%）`}></span>`)}
         </div>
       </div>
-      ${row('施工队', rowOf.crew)}
-      ${row('自动接续', rowOf.auto1)}
+      ${rowOf.crew.length > 0 && row('施工队', rowOf.crew)}
+      ${rowOf.auto1.length > 0 && row('自动接续', rowOf.auto1)}
       ${rowOf.auto2.length > 0 && row('', rowOf.auto2)}
-      ${row('维护', rowOf.maint)}
-      <div class="tl-row">
+      ${rowOf.maint.length > 0 && row('维护', rowOf.maint)}
+      ${marks.length > 0 && html`<div class="tl-row">
         <div class="tl-name">限速与端口</div>
         <div class="tl-track">
           ${marks.map((m) => html`<span key=${m.key} class=${cx('tl-mark', `is-${m.kind}`)} style=${{ left: pos(m.t) }}
             title=${`${fmtT(m.t)} ${m.text}`}><i></i><em>${m.text.replace('草案：', '').replace('备份限速设为 ', '备份 ')}</em></span>`)}
         </div>
-      </div>
+      </div>`}
       <div class="tl-now" style=${{ '--now': snap.timeMs / total }}><i></i></div>
     </div>
   </section>`;
