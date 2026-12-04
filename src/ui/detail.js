@@ -72,14 +72,14 @@ function Overview({ snap }) {
     </header>
     <${Section} title="规划变更" aside="先进草案，预演后提交">
       <div class="d-actions">
-        <${Button} icon="plus" onClick=${() => openModal({ type: 'place' })} disabled=${stock === 0}
+        <${Button} icon="plus" guide="act-place" onClick=${() => openModal({ type: 'place' })} disabled=${stock === 0}
           title=${stock === 0 ? '新服务器已全部领用' : ''}>放置服务器<//>
-        <${Button} icon="plus" onClick=${() => openModal({ type: 'netcfg' })}>新客户网络配置<//>
-        <${Button} icon="plus" onClick=${() => draftPut({ type: 'RunValidation', workloadId: 'wl-new' })}
+        <${Button} icon="plus" guide="act-netcfg" onClick=${() => openModal({ type: 'netcfg' })}>新客户网络配置<//>
+        <${Button} icon="plus" guide="act-validate" onClick=${() => draftPut({ type: 'RunValidation', workloadId: 'wl-new' })}
           disabled=${delivered}>交付验证<//>
-        <${Button} icon="plus" onClick=${() => openModal({ type: 'link' })}>新增上联<//>
-        <${Button} icon="plus" onClick=${() => openModal({ type: 'maint' })}>安排维护<//>
-        <${Button} icon="plus" onClick=${() => openModal({ type: 'rate' })}>备份限速<//>
+        <${Button} icon="plus" guide="act-link" onClick=${() => openModal({ type: 'link' })}>新增上联<//>
+        <${Button} icon="plus" guide="act-maint" onClick=${() => openModal({ type: 'maint' })}>安排维护<//>
+        <${Button} icon="plus" guide="act-rate" onClick=${() => openModal({ type: 'rate' })}>备份限速<//>
       </div>
     <//>
     <${Section} title="业务">
@@ -217,9 +217,9 @@ function DeviceDetail({ snap, dev }) {
         ['空闲 100G 口', `${freeUplinks} 个`],
       ]} />
       ${(plan || freeUplinks > 0) && html`<div class="d-actions">
-        ${plan && html`<${Button} icon="plus" disabled=${Boolean(maint)} onClick=${() => openModal({ type: 'maint' })}
+        ${plan && html`<${Button} icon="plus" guide="act-maint" disabled=${Boolean(maint)} onClick=${() => openModal({ type: 'maint' })}
           title=${maint ? `已有维护安排（${JOB_STATE_NAME[maint.state]}）` : ''}>安排维护<//>`}
-        ${freeUplinks > 0 && snap.inventory.uplinkKits > 0 && html`<${Button} icon="plus" onClick=${() => openModal({ type: 'link' })}>新增上联<//>`}
+        ${freeUplinks > 0 && snap.inventory.uplinkKits > 0 && html`<${Button} icon="plus" guide="act-link" onClick=${() => openModal({ type: 'link' })}>新增上联<//>`}
       </div>`}
       ${maint && html`<p class="d-note">维护：${JOB_STATE_NAME[maint.state]} · <a role="button" tabindex="0"
         onClick=${() => select('job', maint.id)}>查看作业</a></p>`}
@@ -247,7 +247,7 @@ function DeviceDetail({ snap, dev }) {
       dev.cost ? ['费用', `${dev.cost} 点`] : null,
     ]} />
     ${dev.state === 'stock' && html`<div class="d-actions">
-      <${Button} icon="plus" onClick=${() => openModal({ type: 'place' })}>规划放置<//></div>`}
+      <${Button} icon="plus" guide="act-place" onClick=${() => openModal({ type: 'place' })}>规划放置<//></div>`}
     ${dev.state !== 'stock' && html`<${Section} title="流量"><${NicLoad} snap=${snap} dev=${dev} /><//>`}
     ${(wl || served.length > 0) && html`<${Section} title="相关业务">
       <ul class="d-list is-click">
@@ -349,7 +349,7 @@ function RackDetail({ snap, rack }) {
         ${route.kind === 'fabric' && `去往${dst.name}要经 ${route.via.map((id) => snap.devices[id].name).join('、')}：占用本柜上联和存储所在机柜的上联。`}
         ${route.kind === 'none' && `目前没有去往${dst.name}的路由。`}
       </p>
-      <div class="d-actions"><${Button} icon="plus" disabled=${stock === 0} onClick=${() => openModal({ type: 'place', rackId: rack.id })}>规划放置<//></div>
+      <div class="d-actions"><${Button} icon="plus" guide="act-place" disabled=${stock === 0} onClick=${() => openModal({ type: 'place', rackId: rack.id })}>规划放置<//></div>
     <//>`}
     <${Section} title="设备" aside="自上而下">
       <ul class="d-list is-click">
@@ -408,7 +408,7 @@ function BackupBlock({ snap, wl }) {
         : ['按当前速率', eta === null ? '没有在传输' : html`${fmtT(eta)} 传完 ${eta > deadline ? html`<${Mark} tone="warn">晚于期限<//>` : ''}`],
     ]} />
     ${job.state === 'running' && html`<div class="d-actions">
-      <${Button} icon="edit" onClick=${() => openModal({ type: 'rate' })}>调整限速<//></div>
+      <${Button} icon="edit" guide="act-rate" onClick=${() => openModal({ type: 'rate' })}>调整限速<//></div>
       <p class="d-note">“按当前速率”只是把剩余量除以现在的速率；之后的限速和路径变化请用预演评估。</p>`}
   <//>`;
 }
@@ -455,9 +455,9 @@ function WorkloadDetail({ snap, wl }) {
             <${Icon} name=${c.ok ? 'check' : 'x'} size=${12} /><div><b>${c.name}</b><small>${c.text}</small></div></li>`)}
       </ul>
       ${!agg.active && html`<div class="d-actions">
-        <${Button} icon="plus" onClick=${() => openModal({ type: 'place' })}>放置服务器<//>
-        <${Button} icon="plus" onClick=${() => openModal({ type: 'netcfg' })}>网络配置<//>
-        <${Button} icon="plus" onClick=${() => draftPut({ type: 'RunValidation', workloadId: wl.id })}>交付验证<//>
+        <${Button} icon="plus" guide="act-place" onClick=${() => openModal({ type: 'place' })}>放置服务器<//>
+        <${Button} icon="plus" guide="act-netcfg" onClick=${() => openModal({ type: 'netcfg' })}>网络配置<//>
+        <${Button} icon="plus" guide="act-validate" onClick=${() => draftPut({ type: 'RunValidation', workloadId: wl.id })}>交付验证<//>
       </div>`}
     <//>`}
     <${Section} title="路径分布" aside=${`${agg.flows} 条流，逐流散列选路`}>
@@ -550,7 +550,7 @@ function ObjectiveDetail({ snap, id }) {
         m.note ? ['说明', m.note] : null,
       ]} />
       <div class="d-actions">
-        ${job ? html`<${Button} onClick=${() => select('job', job.id)}>查看维护作业<//>` : html`<${Button} icon="plus" onClick=${() => openModal({ type: 'maint' })}>安排维护<//>`}
+        ${job ? html`<${Button} onClick=${() => select('job', job.id)}>查看维护作业<//>` : html`<${Button} icon="plus" guide="act-maint" onClick=${() => openModal({ type: 'maint' })}>安排维护<//>`}
         <${Button} onClick=${() => select('device', m.deviceId)}>查看 ${snap.devices[m.deviceId].name}<//>
       </div>`;
   } else if (id === 'backup') {

@@ -1,6 +1,7 @@
 // 界面里反复用到的小零件：图标、状态标记、分段条、业务配色。
 
 import { html, cx } from './h.js';
+import { guideClass } from './store.js';
 import { fmtRate } from '../sim/format.js';
 
 /** 业务的固定配色与简称。颜色只表示“是哪项业务”，状态另用图标和文字表达。 */
@@ -36,6 +37,7 @@ const PATHS = {
   flag: 'M4 13.5v-11M4 3h7.5l-1.6 2.6L11.5 8H4',
   lock: 'M4.5 7.2h7v5.6h-7zM6 7.2V5.4a2 2 0 014 0v1.8',
   term: 'M2.5 3.5h11v9h-11zM5 6.5l2 1.6-2 1.6M8.6 10h2.4',
+  guide: 'M8 2.5a5.5 5.5 0 100 11 5.5 5.5 0 000-11zM10.4 5.6L9.1 9.1l-3.5 1.3 1.3-3.5z',
 };
 
 /** 16px 的线条图标。 */
@@ -88,9 +90,14 @@ export function Meter({ used, planned = 0, total, label, value, full }) {
   </div>`;
 }
 
-export function Button({ kind = 'ghost', icon, onClick, disabled, title, children, small }) {
-  return html`<button type="button" class=${cx('btn', `btn-${kind}`, small && 'btn-sm')} onClick=${onClick}
-    disabled=${disabled} title=${title}>
+/**
+ * @param {object} props
+ * @param {string} [props.guide] 新手引导用来指认这个按钮的名字（见 guide-steps.js 里各步骤的 target）
+ * @param {boolean} [props.pulse] 对话框里由引导标出的“下一步点这里”
+ */
+export function Button({ kind = 'ghost', icon, onClick, disabled, title, children, small, guide, pulse }) {
+  return html`<button type="button" class=${cx('btn', `btn-${kind}`, small && 'btn-sm', guide && guideClass(guide), pulse && 'is-guide-on')}
+    onClick=${onClick} disabled=${disabled} title=${title} data-guide=${guide}>
     ${icon && html`<${Icon} name=${icon} />`}${children && html`<span>${children}</span>`}
   </button>`;
 }

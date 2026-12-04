@@ -12,6 +12,7 @@ import {
 } from './kit.js';
 import { goalStates } from './chrome.js';
 import { Shell } from './shell.js';
+import { guideTip } from './guide.js';
 import {
   fmtT, fmtDuration, fmtRate, fmtData, fmtPower,
 } from '../sim/format.js';
@@ -516,13 +517,14 @@ export function PreviewModal() {
     commitDraft();
     closeModal();
   };
+  const tip = guideTip('preview', { stale, final, count: p.draft.length });
 
-  return html`<${Shell} title="预演报告" kicker=${`从 ${fmtT(result.base.timeMs)} 推演到 ${fmtT(final.timeMs)}`} size="xl"
+  return html`<${Shell} title="预演报告" kicker=${`从 ${fmtT(result.base.timeMs)} 推演到 ${fmtT(final.timeMs)}`} size="xl" tip=${tip}
     foot=${html`
       ${!stale && failed.length > 0 && p.draft.length > 0 && html`<span class="foot-note"><${Mark} tone="warn">预演里有条件没有达成<//> 你仍然可以提交，结果按实际执行评价。</span>`}
       <${Button} onClick=${closeModal}>关闭<//>
       <${Button} kind="solid" icon="retry" onClick=${runPreview}>重新预演<//>
-      ${p.draft.length > 0 && html`<${Button} kind="primary" icon="check" disabled=${stale} onClick=${commit}
+      ${p.draft.length > 0 && html`<${Button} kind="primary" icon="check" disabled=${stale} pulse=${tip?.focus === 'commit'} onClick=${commit}
         title=${stale ? '预演已过期，请先重新预演' : ''}>提交草案 ${p.draft.length} 项<//>`}`}>
     ${stale && html`<p class="stale-banner"><${Mark} tone="warn">预演已过期<//>
       <span>正式世界或草案在这次预演之后发生了变化，下面的结果不再对应现在的计划。</span>
@@ -603,13 +605,14 @@ export class ReviewModal extends Component {
     const rows = objectiveRows(snap);
     const failed = rows.filter((r) => r.status === 'failed');
     const cp = S.checkpoints['pre-maint'];
+    const tip = guideTip('review', { checkpoint: Boolean(cp) });
 
-    return html`<${Shell} title=${settled.passed ? '本关通过' : '本关未通过'} kicker=${`《${level.title}》结算与复盘`} size="xl"
+    return html`<${Shell} title=${settled.passed ? '本关通过' : '本关未通过'} kicker=${`《${level.title}》结算与复盘`} size="xl" tip=${tip}
       foot=${html`
         <${Button} onClick=${closeModal}>继续查看现场<//>
-        ${cp && html`<${Button} kind="solid" icon="retry" onClick=${() => loadCheckpoint('pre-maint')}
+        ${cp && html`<${Button} kind="solid" icon="retry" pulse=${tip?.focus === 'checkpoint'} onClick=${() => loadCheckpoint('pre-maint')}
           title="保留此前已完成的部署，重新安排维护和备份">回到${cp.name}（${fmtT(cp.timeMs)}）<//>`}
-        <${Button} kind=${settled.passed ? 'solid' : 'primary'} icon="retry" onClick=${newGame}>整关重试<//>`}>
+        <${Button} kind=${settled.passed ? 'solid' : 'primary'} icon="retry" pulse=${tip?.focus === 'retry'} onClick=${newGame}>整关重试<//>`}>
       <div class=${cx('hero', settled.passed ? 'is-pass' : 'is-fail')}>
         <${Icon} name=${settled.passed ? 'check' : 'x'} size=${22} />
         <div>

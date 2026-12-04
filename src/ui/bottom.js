@@ -38,9 +38,9 @@ function DraftList({ snap }) {
           ${stale ? '预演已过期' : `预演有效（${fmtT(S.preview.result.base.timeMs)}）`}
         </button>`}
         ${S.draft.length > 0 && html`<${Button} small icon="trash" onClick=${draftClear}>清空<//>`}
-        <${Button} small kind="solid" icon="eye" disabled=${Boolean(snap.settled)} onClick=${runPreview}
+        <${Button} small kind="solid" icon="eye" guide="preview" disabled=${Boolean(snap.settled)} onClick=${runPreview}
           title="在世界副本上把草案和已提交的队列一起推演到本关结束">预演<//>
-        <${Button} small kind="primary" icon="check" disabled=${S.draft.length === 0 || Boolean(snap.settled)} onClick=${commitDraft}>
+        <${Button} small kind="primary" icon="check" guide="commit" disabled=${S.draft.length === 0 || Boolean(snap.settled)} onClick=${commitDraft}>
           提交${S.draft.length ? ` ${S.draft.length} 项` : ''}<//>
       </div>
     </div>

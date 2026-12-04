@@ -1,7 +1,7 @@
 // 根组件：顶栏 / 主视图 + 详情 / 时间线 / 底部面板（设计文档 5.1）。
 
 import { html, cx, Component } from './h.js';
-import { S, subscribe, setView, setSpeed, set } from './store.js';
+import { S, subscribe, setView, setSpeed, set, guideClass } from './store.js';
 import { TopBar, Timeline, Toasts } from './chrome.js';
 import { NetView } from './view-net.js';
 import { RoomView } from './view-room.js';
@@ -9,6 +9,7 @@ import { BizView } from './view-biz.js';
 import { Detail } from './detail.js';
 import { Bottom } from './bottom.js';
 import { ModalHost } from './modals.js';
+import { GuideBar } from './guide.js';
 import { Icon, Button } from './kit.js';
 import { fmtT } from '../sim/format.js';
 
@@ -41,12 +42,13 @@ export class App extends Component {
   render() {
     if (!S.snap) return html`<div class="boot">正在准备机房…</div>`;
     const view = S.view;
-    return html`<div class=${cx('app', !S.speed && 'is-paused', S.snap.settled && 'is-settled', S.modal && 'has-modal')}>
+    return html`<div class=${cx('app', !S.speed && 'is-paused', S.snap.settled && 'is-settled', S.modal && 'has-modal', S.guide.on && 'has-guide')}>
       <${TopBar} />
+      ${S.guide.on && html`<${GuideBar} />`}
       <${AutoPauseNotice} />
       <main class="main">
         <section class="stage" aria-label="主视图">
-          <div class="view-tabs" role="tablist" aria-label="视图">
+          <div class=${cx('view-tabs', guideClass('views'))} role="tablist" aria-label="视图" data-guide="views">
             ${VIEWS.map(([id, name, hint]) => html`<button type="button" role="tab" key=${id} aria-selected=${view === id}
               class=${cx('view-tab', view === id && 'is-on')} onClick=${() => setView(id)} title=${hint}>
               <b>${name}</b><span>${hint}</span></button>`)}
